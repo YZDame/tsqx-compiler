@@ -42,7 +42,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
 
 | Tool | Install |
 |------|---------|
-| **tsqx** | `pip install tsqx` (upstream package); for editable installation clone [vEnhance/tsqx](https://github.com/vEnhance/tsqx), then run `pip install -e .` **there** |
+| **tsqx** (Python backend only) | `pip install tsqx` (upstream package); for editable installation clone [vEnhance/tsqx](https://github.com/vEnhance/tsqx), then run `pip install -e .` **there** |
 | **Asymptote** | `brew install asymptote` (macOS) / `apt install asymptote` (Linux) / [Windows installer](https://asymptote.sourceforge.io/) |
 | **Poppler** | `brew install poppler` (macOS) / `apt install poppler-utils` (Linux); required for persistent preview and SVG/PNG export |
 | **VS Code** | ≥ 1.109.0 |
@@ -75,6 +75,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
   "tsqx.autoCompileOnSave": true,   // auto-compile on save (default: true)
   "tsqx.autoCompileDelay": 1000,    // delay in ms before auto-compile after save
   "tsqx.compilationTimeout": 30,    // max seconds per compilation
+  "tsqx.transpilerBackend": "python", // experimental alternative: "typescript"
   "tsqx.tsqxPath": "tsqx",          // path to tsqx executable
   "tsqx.asyPath": "asy",            // path to Asymptote executable
   "tsqx.pdfConverterPath": "pdftocairo", // Poppler converter used by preview/export
@@ -182,3 +183,7 @@ npx vsce package
 ## License
 
 [MIT](LICENSE)
+
+### Experimental TypeScript backend
+
+Set `tsqx.transpilerBackend` to `typescript` to use the built-in port of upstream TSQX v1.0.0. Python is not required for that backend; Asymptote and preview/export dependencies are unchanged. The default remains `python` during compatibility validation. Switch back explicitly if necessary. Custom CLI arguments are rejected rather than silently falling back. No new TSQX syntax is introduced. See `THIRD_PARTY_NOTICES.md` for attribution.

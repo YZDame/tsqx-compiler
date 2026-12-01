@@ -11,6 +11,7 @@ import {
 	isOutputStale,
 	normalizeExtraArgs,
 } from './compiler';
+import { parseTranspilerArgs, transpileTsqx } from './transpiler';
 import { createDiagnosticEntries, createSourceLintDiagnostics } from './diagnostics';
 import { CompileCoordinator } from './compileCoordinator';
 import { resolveOutputDirectory } from './outputDirectory';
@@ -360,6 +361,7 @@ async function performCompile(filePath: string, notifyUser: boolean): Promise<Co
 		const result = await compileTsqx(filePath, {
 			timeout,
 			tsqxPath,
+			transpilerBackend: config.get<'python' | 'typescript'>('transpilerBackend', 'python'),
 			asyPath,
 			extraArgs,
 			outputDirectory,
@@ -514,7 +516,7 @@ async function runSetupWizard(context: vscode.ExtensionContext): Promise<void> {
 		location: vscode.ProgressLocation.Notification,
 		title: 'Checking TSQX toolchain',
 	}, () => Promise.all([
-		runToolCheck('tsqx', tsqxPath, ['--help']),
+		checkTranspiler(config, tsqxPath),
 		runToolCheck('asy', asyPath, ['--version']),
 		runToolCheck('pdftocairo', pdfConverterPath, ['-v']),
 	]));
@@ -681,6 +683,7 @@ async function exportStandaloneAsy(uri?: vscode.Uri): Promise<void> {
 		const result = await compileTsqx(filePath, {
 			timeout,
 			tsqxPath,
+			transpilerBackend: config.get<'python' | 'typescript'>('transpilerBackend', 'python'),
 			asyPath,
 			extraArgs,
 			outputDirectory: tempOutputDir,
@@ -724,6 +727,7 @@ async function diagnoseToolchain(): Promise<void> {
 	outputChannel.appendLine(`Timestamp: ${new Date().toISOString()}`);
 	outputChannel.appendLine('');
 	outputChannel.appendLine('Configuration');
+	outputChannel.appendLine(`- transpilerBackend: ${config.get<string>('transpilerBackend', 'python')}`);
 	outputChannel.appendLine(`- tsqxPath: ${tsqxPath}`);
 	outputChannel.appendLine(`- asyPath: ${asyPath}`);
 	outputChannel.appendLine(`- pdfConverterPath: ${pdfConverterPath}`);
@@ -738,7 +742,7 @@ async function diagnoseToolchain(): Promise<void> {
 	outputChannel.appendLine(`- workspaceFolders: ${workspaceFolders.length > 0 ? workspaceFolders.join(', ') : '(none)'}`);
 	outputChannel.appendLine('');
 
-	const tsqxCheck = await runToolCheck('tsqx', tsqxPath, ['--help']);
+	const tsqxCheck = await checkTranspiler(config, tsqxPath);
 	const asyCheck = await runToolCheck('asy', asyPath, ['--version']);
 	const converterCheck = await runToolCheck('pdftocairo', pdfConverterPath, ['-v']);
 
@@ -766,6 +770,18 @@ interface ToolCheckResult {
 	summary: string;
 	details: string[];
 	resolvedPath?: string;
+}
+
+async function checkTranspiler(config: vscode.WorkspaceConfiguration, tsqxPath: string): Promise<ToolCheckResult> {
+	if (config.get<string>('transpilerBackend', 'python') === 'typescript') {
+		try {
+			transpileTsqx('A = (0,0)', parseTranspilerArgs(normalizeExtraArgs(config.get<unknown>('extraTsqxArgs', ['-p']))));
+			return { label: 'tsqx', ok: true, command: 'built-in TypeScript', args: [], summary: 'Built-in transpiler available.', details: [] };
+		} catch (error) {
+			return { label: 'tsqx', ok: false, command: 'built-in TypeScript', args: [], summary: String(error), details: [] };
+		}
+	}
+	return runToolCheck('tsqx', tsqxPath, ['--help']);
 }
 
 async function runToolCheck(label: string, command: string, args: string[]): Promise<ToolCheckResult> {

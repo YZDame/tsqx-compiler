@@ -42,7 +42,7 @@
 
 | 工具 | 安装方式 |
 |------|---------|
-| **tsqx** | `pip install tsqx`（上游发行包）；若需可编辑安装，请先克隆 [vEnhance/tsqx](https://github.com/vEnhance/tsqx)，再在**上游仓库**执行 `pip install -e .` |
+| **tsqx**（仅 Python 后端） | `pip install tsqx`（上游发行包）；若需可编辑安装，请先克隆 [vEnhance/tsqx](https://github.com/vEnhance/tsqx)，再在**上游仓库**执行 `pip install -e .` |
 | **Asymptote** | `brew install asymptote` (macOS) / `apt install asymptote` (Linux) / [Windows 安装程序](https://asymptote.sourceforge.io/) |
 | **Poppler** | `brew install poppler`（macOS）/ `apt install poppler-utils`（Linux）；持久预览和 SVG/PNG 导出需要 |
 | **VS Code** | ≥ 1.109.0 |
@@ -75,6 +75,7 @@
   "tsqx.autoCompileOnSave": true,   // 保存时自动编译（默认：true）
   "tsqx.autoCompileDelay": 1000,    // 保存后自动编译前的延迟（毫秒）
   "tsqx.compilationTimeout": 30,    // 每次编译的最大秒数
+  "tsqx.transpilerBackend": "python", // 实验性选项："typescript"
   "tsqx.tsqxPath": "tsqx",          // tsqx 可执行文件路径
   "tsqx.asyPath": "asy",            // Asymptote 可执行文件路径
   "tsqx.pdfConverterPath": "pdftocairo", // 预览/导出使用的 Poppler 转换器
@@ -182,3 +183,7 @@ npx vsce package
 ## 许可证
 
 [MIT](LICENSE)
+
+### 实验性 TypeScript 转译后端
+
+将 `tsqx.transpilerBackend` 设置为 `typescript`，即可使用内置的上游 TSQX v1.0.0 移植版，无需 Python。Asymptote 与预览、导出依赖保持不变。兼容性验证期间默认仍为 `python`，如有需要可显式切回；不支持的自定义 CLI 参数会报错，不会静默回退。本次不增加语法。版权见 `THIRD_PARTY_NOTICES.md`。

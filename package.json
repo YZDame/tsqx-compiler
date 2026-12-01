@@ -357,6 +357,12 @@
           "maximum": 120,
           "description": "Maximum compilation time in seconds"
         },
+        "tsqx.transpilerBackend": {
+          "type": "string",
+          "enum": ["python", "typescript"],
+          "default": "python",
+          "description": "Select the upstream Python CLI or experimental built-in TSQX v1.0.0-compatible TypeScript transpiler. Asymptote is still required."
+        },
         "tsqx.tsqxPath": {
           "type": "string",
           "default": "tsqx",

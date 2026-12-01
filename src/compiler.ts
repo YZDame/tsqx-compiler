@@ -1,4 +1,5 @@
 import { spawn } from 'child_process';
+import { parseTranspilerArgs, transpileTsqx } from './transpiler';
 import * as path from 'path';
 import * as fs from 'fs';
 import {
@@ -37,6 +38,7 @@ export interface CompilationResult {
 export interface CompileOptions {
   timeout: number;
   tsqxPath: string;
+  transpilerBackend?: 'python' | 'typescript';
   asyPath: string;
   extraArgs: readonly string[];
   outputDirectory?: string;
@@ -99,11 +101,9 @@ export async function compileTsqx(
         tsqxArgs.push('-s', TSQX_SCALE_SIZES[scale]);
       }
 
-      tsqxResult = await runProcess(
-        options.tsqxPath,
-        tsqxArgs,
-        { cwd: dir, input: source, timeoutMs }
-      );
+      tsqxResult = options.transpilerBackend === 'typescript'
+        ? { stdout: transpileTsqx(source, parseTranspilerArgs(tsqxArgs)), stderr: '' }
+        : await runProcess(options.tsqxPath, tsqxArgs, { cwd: dir, input: source, timeoutMs });
       let asySource = tsqxResult.stdout;
       if (effectiveTheme !== 'none' && options.standalone) {
         if (!fs.existsSync(ldgeoPath)) {

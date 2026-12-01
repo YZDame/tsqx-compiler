@@ -66,7 +66,7 @@ jobs:
 
   toolchain-smoke:
     name: Real TSQX → Asymptote → PDF smoke test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout
@@ -84,10 +84,11 @@ jobs:
           python-version: '3.12'
 
       - name: Install the upstream TSQX toolchain
+        timeout-minutes: 5
         run: |
           python -m pip install tsqx==1.0.0
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends asymptote texlive-latex-base texlive-latex-recommended
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends asymptote texlive-latex-base texlive-latex-recommended
 
       - name: Compile extension
         run: |

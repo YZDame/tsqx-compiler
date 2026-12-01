@@ -527,7 +527,7 @@ async function runSetupWizard(context: vscode.ExtensionContext): Promise<void> {
 	if (!tsqxCheck.ok || !asyCheck.ok) {
 		outputChannel.show(true);
 		const choice = await vscode.window.showWarningMessage(
-			'TSQX setup could not find a working tsqx and Asymptote toolchain.',
+			'TSQX setup found a problem with the selected transpiler or Asymptote. See "TSQX Compiler" output for details.',
 			'Open Settings',
 			'Installation Guide'
 		);

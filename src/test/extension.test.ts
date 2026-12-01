@@ -37,6 +37,7 @@ suite('Extension Test Suite', () => {
 		assert.strictEqual(config.get('autoCompileOnSave'), true);
 		assert.strictEqual(config.get('autoCompileDelay'), 1000);
 		assert.strictEqual(config.get('compilationTimeout'), 30);
+		assert.strictEqual(config.get('transpilerBackend'), 'python');
 		assert.deepStrictEqual(config.get('extraTsqxArgs'), ['-p']);
 		assert.strictEqual(config.get('outputDirectory'), '');
 		assert.strictEqual(config.get('pdfConverterPath'), 'pdftocairo');
@@ -127,6 +128,28 @@ suite('Extension Test Suite', () => {
 		});
 		assert.strictEqual(entries.get(source)?.length, 1);
 		assert.strictEqual(entries.get(source)?.[0].source, 'TSQX Compiler (tsqx)');
+	});
+
+	test('compile command reports built-in transpiler errors on the offending line', async () => {
+		const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'tsqx-diagnostics-'));
+		const uri = vscode.Uri.file(path.join(directory, 'figure.tsqx'));
+		const config = vscode.workspace.getConfiguration('tsqx', uri);
+		const previousBackend = config.inspect<string>('transpilerBackend')?.globalValue;
+		const target = vscode.ConfigurationTarget.Global;
+		try {
+			await fs.promises.writeFile(uri.fsPath, 'A = (0,0)\nB = (foot A B\n');
+			await config.update('transpilerBackend', 'typescript', target);
+			await vscode.commands.executeCommand('tsqx.compile', uri);
+
+			const diagnostic = vscode.languages.getDiagnostics(uri)
+				.find(item => item.source === 'TSQX Compiler (tsqx)');
+			assert.ok(diagnostic);
+			assert.strictEqual(diagnostic.range.start.line, 1);
+			assert.match(diagnostic.message, /Unexpected end of line/);
+		} finally {
+			await config.update('transpilerBackend', previousBackend, target);
+			await fs.promises.rm(directory, { recursive: true, force: true });
+		}
 	});
 
 	test('provides completion, hover, symbols, and definition navigation', async () => {

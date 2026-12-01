@@ -90,13 +90,15 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
 
 For example, use `["-p", "-s", "200"]` to pass a size. Legacy string values remain supported. Commands are executed directly without a shell.
 
+Set `tsqx.transpilerBackend` to `typescript` to try the built-in TSQX v1.0.0 transpiler without installing Python. It accepts `-p`/`--pre`, `-b`/`--soft-label`, `-t`/`--terse`, and `-s`/`--size`, including compact arguments such as `-pts5cm`. The default `python` backend continues to accept custom CLI arguments. Both backends require Asymptote for PDF output and Poppler for preview and image export. See [third-party notices](THIRD_PARTY_NOTICES.md) for attribution.
+
 With `"tsqx.theme": "auto"`, the extension first checks ancestor `.tsqxrc.json` (`theme`) and `project.yaml` (`tsqx_theme`) files; otherwise it activates `classic` automatically whenever semantic tokens (`given`, `aux`, `key`, `fill1`, ...) or `ldgeo.asy` helpers (`otherPt`, `check_perp`, ...) appear in the `.tsqx` source (keeping `.tsqx` files zero-boilerplate).
 
 Relative output directories are resolved from the workspace root. The source folder structure is retained below that directory, so `chapter1/figures/a.tsqx` becomes `.tsqx-build/chapter1/figures/a.pdf`. Absolute paths and the `${workspaceFolder}` / `${fileDirname}` variables are also supported.
 
 ## First-Use Setup
 
-When the first TSQX editor opens, the extension offers to run setup. It checks the configured `tsqx`, `asy`, and `pdftocairo` commands, then lets you choose whether outputs stay beside source files or under `.tsqx-build`, and whether save-time compilation is enabled. Run **TSQX: Run First-Use Setup** at any time to repeat it.
+When the first TSQX editor opens, the extension offers to run setup. It checks the selected transpiler, `asy`, and `pdftocairo`, then lets you choose whether outputs stay beside source files or under `.tsqx-build`, and whether save-time compilation is enabled. Run **TSQX: Run First-Use Setup** at any time to repeat it.
 
 ## Language Assistance
 
@@ -183,7 +185,3 @@ npx vsce package
 ## License
 
 [MIT](LICENSE)
-
-### Experimental TypeScript backend
-
-Set `tsqx.transpilerBackend` to `typescript` to use the built-in port of upstream TSQX v1.0.0. Python is not required for that backend; Asymptote and preview/export dependencies are unchanged. The default remains `python` during compatibility validation. Switch back explicitly if necessary. Custom CLI arguments are rejected rather than silently falling back. No new TSQX syntax is introduced. See `THIRD_PARTY_NOTICES.md` for attribution.

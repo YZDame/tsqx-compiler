@@ -90,13 +90,15 @@
 
 例如，使用 `["-p", "-s", "200"]` 传入尺寸参数。旧版字符串配置仍然兼容。扩展会直接启动命令，不经过 shell。
 
+将 `tsqx.transpilerBackend` 设为 `typescript`，即可试用内置的 TSQX v1.0.0 转译器，无需安装 Python。它支持 `-p`/`--pre`、`-b`/`--soft-label`、`-t`/`--terse` 和 `-s`/`--size`，也支持 `-pts5cm` 这类紧凑写法。默认的 `python` 后端继续支持自定义命令行参数。两个后端都依赖 Asymptote 生成 PDF，并使用 Poppler 预览和导出图片。版权信息见[第三方声明](THIRD_PARTY_NOTICES.md)。
+
 当 `tsqx.theme` 为 `auto` 时，扩展会先向上查找目录中的 `.tsqxrc.json`（`"theme"` 字段）或 `project.yaml`（`tsqx_theme:` 字段）；未配置时，若检测到源码使用了 `given`/`aux`/`key`/`fill1` 等语义令牌或 `otherPt`/`check_perp` 等 `ldgeo` 函数，则自动以 `classic` 主题编译期注入（`.tsqx` 源码保持零样板）。
 
 相对输出目录以工作区根目录为基准，并保留源码的子目录结构。例如 `chapter1/figures/a.tsqx` 会输出为 `.tsqx-build/chapter1/figures/a.pdf`。同时支持绝对路径以及 `${workspaceFolder}`、`${fileDirname}` 变量。
 
 ## 首次使用设置
 
-第一次打开 TSQX 编辑器时，扩展会询问是否运行设置向导。向导会检查已配置的 `tsqx`、`asy` 和 `pdftocairo` 命令，然后选择将产物放在源码旁或 `.tsqx-build` 中，并设置是否保存时自动编译。之后可随时运行 **TSQX: 运行首次使用设置**。
+第一次打开 TSQX 编辑器时，扩展会询问是否运行设置向导。向导会检查所选转译器、`asy` 和 `pdftocairo`，然后让你选择将产物放在源码旁或 `.tsqx-build` 中，并设置是否保存时自动编译。之后可随时运行 **TSQX: 运行首次使用设置**。
 
 ## 语言辅助
 
@@ -183,7 +185,3 @@ npx vsce package
 ## 许可证
 
 [MIT](LICENSE)
-
-### 实验性 TypeScript 转译后端
-
-将 `tsqx.transpilerBackend` 设置为 `typescript`，即可使用内置的上游 TSQX v1.0.0 移植版，无需 Python。Asymptote 与预览、导出依赖保持不变。兼容性验证期间默认仍为 `python`，如有需要可显式切回；不支持的自定义 CLI 参数会报错，不会静默回退。本次不增加语法。版权见 `THIRD_PARTY_NOTICES.md`。

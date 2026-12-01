@@ -1,5 +1,5 @@
 import { spawn } from 'child_process';
-import { parseTranspilerArgs, transpileTsqx } from './transpiler';
+import { hasExplicitTsqxSizeArg, parseTranspilerArgs, transpileTsqx, TranspileSyntaxError } from './transpiler';
 import * as path from 'path';
 import * as fs from 'fs';
 import {
@@ -66,10 +66,6 @@ interface ProcessFailure extends Error {
   timedOut?: boolean;
 }
 
-function hasExplicitSizeArg(args: readonly string[]): boolean {
-  return args.some(arg => arg === '-s' || arg === '--size' || arg.startsWith('--size='));
-}
-
 export async function compileTsqx(
   tsqxFilePath: string,
   options: CompileOptions
@@ -97,8 +93,9 @@ export async function compileTsqx(
 
       const tsqxArgs = [...options.extraArgs];
       const scale = normalizeScaleSetting(options.scale);
-      if (scale !== 'default' && !hasExplicitSizeArg(tsqxArgs)) {
-        tsqxArgs.push('-s', TSQX_SCALE_SIZES[scale]);
+      if (scale !== 'default' && !hasExplicitTsqxSizeArg(tsqxArgs)) {
+        const endOfOptions = tsqxArgs.indexOf('--');
+        tsqxArgs.splice(endOfOptions < 0 ? tsqxArgs.length : endOfOptions, 0, '-s', TSQX_SCALE_SIZES[scale]);
       }
 
       tsqxResult = options.transpilerBackend === 'typescript'
@@ -116,8 +113,17 @@ export async function compileTsqx(
       await replaceFile(tempAsyPath, asyFilePath);
       issues.push(...parseCompilerOutput('tsqx', tsqxResult.stderr, 'warning', tsqxFilePath));
     } catch (error) {
-      const failure = normalizeFailure(error);
-      issues.push(...issuesForFailure('tsqx', failure, tsqxFilePath));
+      if (error instanceof TranspileSyntaxError) {
+        issues.push({
+          severity: 'error',
+          stage: 'tsqx',
+          message: `TSQX line ${error.line}: ${error.message}`,
+          targetPath: tsqxFilePath,
+          line: error.line,
+        });
+      } else {
+        issues.push(...issuesForFailure('tsqx', normalizeFailure(error), tsqxFilePath));
+      }
       return finishResult(false, asyFilePath, pdfPath, issues, startedAt, effectiveTheme);
     }
 

@@ -12,6 +12,12 @@ export interface TranspileOptions {
   terse?: boolean;
 }
 
+export class TranspileSyntaxError extends SyntaxError {
+  constructor(readonly line: number, message: string) {
+    super(message);
+  }
+}
+
 const replacements: [string, string][] = [
   ['~', ' ~ '], ['=', ' = '], ['(', '( '], [')', ' ) '], [',', ' , '],
   ['--', ' --  '], ['..', ' .. '], ['^^', ' ^^ '],
@@ -85,7 +91,7 @@ function parseExpression(input: string[]): string {
     // The Python parser filters an iterable here, even when it is a bare string.
     // Preserve its output for consecutive parenthesized transformations.
     expressions.push((typeof expression === 'string' ? Array.from(expression) : expression)
-      .filter(v => typeof v === 'string' ? v.length > 0 : v.length > 0));
+      .filter(v => v.length > 0));
   }
   let result = expressions.map(emitToken).join('*');
   for (const joiner of joiners) {
@@ -187,9 +193,14 @@ export function transpileTsqx(source: string, options: TranspileOptions = {}): s
   const operations: Operation[] = [];
   for (let i = 0; i < lines.length; i++) {
     try {
-      operations.push(...parseLine(lines[i], options.softLabel ?? false));
+      for (const operation of parseLine(lines[i], options.softLabel ?? false)) {
+        operations.push(operation);
+      }
     } catch (error) {
-      throw new SyntaxError('TSQX line ' + (i + 1) + ': ' + (error instanceof Error ? error.message : String(error)));
+      if (error instanceof SyntaxError) {
+        throw new TranspileSyntaxError(i + 1, error.message);
+      }
+      throw error;
     }
   }
   const result: string[] = [];
@@ -212,25 +223,70 @@ export function transpileTsqx(source: string, options: TranspileOptions = {}): s
   return result.join('\n') + '\n';
 }
 
-// This is an in-process stdin backend, not a replacement for arbitrary external CLI arguments.
+const shortOptions = /^-([pbt]*)(s(.*))?$/s;
+const longOptions = ['--pre', '--soft-label', '--terse', '--size'];
+
+export function hasExplicitTsqxSizeArg(args: readonly string[]): boolean {
+  for (const arg of args) {
+    if (arg === '--') {
+      break;
+    }
+    if (shortOptions.exec(arg)?.[2] || resolveLongOption(arg.split('=', 1)[0]) === '--size') {
+      return true;
+    }
+  }
+  return false;
+}
+
+function resolveLongOption(arg: string): string | undefined {
+  if (!arg.startsWith('--') || arg === '--') {
+    return undefined;
+  }
+  const matches = longOptions.filter(option => option.startsWith(arg));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+function readSizeArg(size: string | undefined): string {
+  if (size === undefined || (size.startsWith('-') && size !== '-' && !/^-(?:\d+|\d*\.\d+)$/.test(size))) {
+    throw new SyntaxError('Missing TSQX size argument');
+  }
+  return size;
+}
+
 export function parseTranspilerArgs(args: readonly string[]): TranspileOptions {
   const options: TranspileOptions = {};
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '-p' || arg === '--pre') {
-      options.preamble = true;
-    } else if (arg === '-b' || arg === '--soft-label') {
-      options.softLabel = true;
-    } else if (arg === '-t' || arg === '--terse') {
-      options.terse = true;
-    } else if (arg === '-s' || arg === '--size') {
-      const size = args[++i];
-      if (!size || size.startsWith('-')) {
-        throw new SyntaxError('Missing TSQX size argument');
+    if (arg === '--' && i === args.length - 1) {
+      break;
+    }
+    const short = shortOptions.exec(arg);
+    if (short && arg !== '-') {
+      const [, flags, sizeOption, attachedSize] = short;
+      if (flags.includes('p')) {
+        options.preamble = true;
       }
-      options.size = size;
-    } else if (arg.startsWith('--size=')) {
-      options.size = arg.slice(7);
+      if (flags.includes('b')) {
+        options.softLabel = true;
+      }
+      if (flags.includes('t')) {
+        options.terse = true;
+      }
+      if (sizeOption) {
+        options.size = attachedSize ? attachedSize.replace(/^=/, '') : readSizeArg(args[++i]);
+      }
+      continue;
+    }
+    const separator = arg.indexOf('=');
+    const option = resolveLongOption(separator < 0 ? arg : arg.slice(0, separator));
+    if (option === '--size') {
+      options.size = separator < 0 ? readSizeArg(args[++i]) : arg.slice(separator + 1);
+    } else if (option === '--pre' && separator < 0) {
+      options.preamble = true;
+    } else if (option === '--soft-label' && separator < 0) {
+      options.softLabel = true;
+    } else if (option === '--terse' && separator < 0) {
+      options.terse = true;
     } else {
       throw new SyntaxError('Unsupported TypeScript backend argument: ' + arg + '. Select the Python backend for custom CLI arguments.');
     }

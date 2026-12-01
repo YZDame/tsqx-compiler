@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { parseTranspilerArgs, transpileTsqx } from '../transpiler';
+import { parseTranspilerArgs, transpileTsqx, TranspileSyntaxError } from '../transpiler';
 import { FIGURE_TEMPLATES } from '../figureTemplates';
 
 const upstreamInput = "~triangle A B C\n\nP = (1, 2)\nP = foot A B C\nP = foot(A, B, C)\nP = dir(180)\n\n# comment\nP := dir(1, 2) # comment\n\nP_1 ;= foot A B C\nP_2 := foot A B C\nP_3 dl= foot A B C\nP_4 d= foot A B C\nP_5 l= foot A B C\n\nP_6 S = (1, 2)\nP_7 NE = (1, 2)\nP_8 4E2N = (1, 2)\nP_9 1N1SE1N = (1, 2)\n\nP := midpoint A--B\nP := midpoint (foot A B C)--B\nP := midpoint B--(foot A B C)\nP := midpoint (foot A B C)--(foot B C A)\n\nP := (rotate -30 E)(D)\nP := (rotate -30 E)(foot A B C)\nP := (shift (0, 1))(rotate -30 E)(foot A B C)\nP := (rotate -30 E)(extension A (foot A B C) C E)\n\nA--B--C--cycle\n(foot A B C)--D\nD--(foot A B C)\n(foot A B C)--(foot B C A)\ncircumcircle A B C\ncircumcircle A (extension A B C D) E\n\nA--B / blue\nA--B / dashed\nA--B / dashed blue\nA--B--C--cycle / lightgray / blue\nA--B--C--cycle / 0.2 lightgray / dashed blue\nA--B--C--cycle / 0.2 lightgray /";
@@ -21,13 +21,23 @@ test('supports CLI flags, comments, raw commands, and universal newlines', () =>
   assert.match(actual, /dot\("\$B\$", B, dir\(B\)\);/);
   assert.doesNotMatch(actual, /TSQX: by/);
   assert.throws(() => parseTranspilerArgs(['--custom']), /Unsupported/);
-  assert.throws(() => transpileTsqx('A = (1,2)\nB = (foot A B'), /TSQX line 2/);
+  assert.throws(() => transpileTsqx('A = (1,2)\nB = (foot A B'),
+    (error: unknown) => error instanceof TranspileSyntaxError && error.line === 2);
+});
+
+test('accepts compact and abbreviated CLI options without consuming another flag as a size', () => {
+  assert.deepEqual(parseTranspilerArgs(['-pbts=5cm']), { preamble: true, softLabel: true, terse: true, size: '5cm' });
+  assert.deepEqual(parseTranspilerArgs(['-s6cm', '--si', '5cm', '--']), { size: '5cm' });
+  assert.deepEqual(parseTranspilerArgs(['--size', '']), { size: '' });
+  assert.throws(() => parseTranspilerArgs(['-ps', '-t']), /Missing TSQX size argument/);
+  assert.throws(() => parseTranspilerArgs(['--s', '5cm']), /Unsupported/);
+  assert.throws(() => parseTranspilerArgs(['--', 'figure.tsqx']), /Unsupported/);
 });
 
 test('differential tests against pinned Python reference', {skip: !process.env.TSQX_REFERENCE_PYTHON}, () => {
   const samples = [upstreamInput, '', '# comment\n', '~regular A B C D E\n', "~triangle A B C # vertices\nA' 2R30 = (1, 2)\nP& .= midpoint A--B\n!draw(A--B);\n", ...FIGURE_TEMPLATES.map(t => t.content)];
   for (const sample of samples) {
-    for (const args of [[], ['-p'], ['-p', '-s', '5cm', '-b', '-t']]) {
+    for (const args of [[], ['-p'], ['-p', '-s', '5cm', '-b', '-t'], ['-pbts=5cm'], ['--pr', '--so', '--t', '--si=5cm', '--']]) {
       const reference = spawnSync(process.env.TSQX_REFERENCE_PYTHON!, ['-m', 'tsqx', ...args], {input: sample, encoding: 'utf8', timeout: 10000});
       assert.equal(reference.status, 0, reference.stderr || String(reference.error));
       assert.equal(transpileTsqx(sample, parseTranspilerArgs(args)), reference.stdout.replace(/\r\n/g, '\n'), JSON.stringify({sample, args}));

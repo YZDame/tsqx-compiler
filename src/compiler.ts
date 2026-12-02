@@ -1,4 +1,5 @@
 import { spawn } from 'child_process';
+import { hasExplicitTsqxSizeArg, parseTranspilerArgs, transpileTsqx, TranspileSyntaxError } from './transpiler';
 import * as path from 'path';
 import * as fs from 'fs';
 import {
@@ -37,6 +38,7 @@ export interface CompilationResult {
 export interface CompileOptions {
   timeout: number;
   tsqxPath: string;
+  transpilerBackend?: 'python' | 'typescript';
   asyPath: string;
   extraArgs: readonly string[];
   outputDirectory?: string;
@@ -62,10 +64,6 @@ interface ProcessFailure extends Error {
   stderr?: string;
   exitCode?: number | null;
   timedOut?: boolean;
-}
-
-function hasExplicitSizeArg(args: readonly string[]): boolean {
-  return args.some(arg => arg === '-s' || arg === '--size' || arg.startsWith('--size='));
 }
 
 export async function compileTsqx(
@@ -95,15 +93,14 @@ export async function compileTsqx(
 
       const tsqxArgs = [...options.extraArgs];
       const scale = normalizeScaleSetting(options.scale);
-      if (scale !== 'default' && !hasExplicitSizeArg(tsqxArgs)) {
-        tsqxArgs.push('-s', TSQX_SCALE_SIZES[scale]);
+      if (scale !== 'default' && !hasExplicitTsqxSizeArg(tsqxArgs)) {
+        const endOfOptions = tsqxArgs.indexOf('--');
+        tsqxArgs.splice(endOfOptions < 0 ? tsqxArgs.length : endOfOptions, 0, '-s', TSQX_SCALE_SIZES[scale]);
       }
 
-      tsqxResult = await runProcess(
-        options.tsqxPath,
-        tsqxArgs,
-        { cwd: dir, input: source, timeoutMs }
-      );
+      tsqxResult = options.transpilerBackend === 'typescript'
+        ? { stdout: transpileTsqx(source, parseTranspilerArgs(tsqxArgs)), stderr: '' }
+        : await runProcess(options.tsqxPath, tsqxArgs, { cwd: dir, input: source, timeoutMs });
       let asySource = tsqxResult.stdout;
       if (effectiveTheme !== 'none' && options.standalone) {
         if (!fs.existsSync(ldgeoPath)) {
@@ -116,8 +113,17 @@ export async function compileTsqx(
       await replaceFile(tempAsyPath, asyFilePath);
       issues.push(...parseCompilerOutput('tsqx', tsqxResult.stderr, 'warning', tsqxFilePath));
     } catch (error) {
-      const failure = normalizeFailure(error);
-      issues.push(...issuesForFailure('tsqx', failure, tsqxFilePath));
+      if (error instanceof TranspileSyntaxError) {
+        issues.push({
+          severity: 'error',
+          stage: 'tsqx',
+          message: `TSQX line ${error.line}: ${error.message}`,
+          targetPath: tsqxFilePath,
+          line: error.line,
+        });
+      } else {
+        issues.push(...issuesForFailure('tsqx', normalizeFailure(error), tsqxFilePath));
+      }
       return finishResult(false, asyFilePath, pdfPath, issues, startedAt, effectiveTheme);
     }
 

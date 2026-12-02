@@ -21,6 +21,7 @@ try {
 		const result = await compileTsqx(sourcePath, {
 			timeout: 30,
 			tsqxPath,
+			transpilerBackend: process.env.TSQX_TRANSPILER_BACKEND === 'typescript' ? 'typescript' : 'python',
 			asyPath,
 			extraArgs: ['-p'],
 		});

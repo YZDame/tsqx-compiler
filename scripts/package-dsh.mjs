@@ -11,10 +11,10 @@ const staging = await mkdtemp(path.join(tmpdir(), 'dsh-tsqx-package-'));
 try {
 	await cp(path.join(root, 'plugins/dsh-tsqx-compiler'), staging, { recursive: true });
 	await mkdir(path.join(staging, 'lib'));
-	for (const file of ['compiler.js', 'themes.js', 'figureTemplates.js']) {
+	for (const file of ['compiler.js', 'themes.js', 'transpiler.js', 'figureTemplates.js']) {
 		let content = await readFile(path.join(root, 'out', file), 'utf8');
 		if (file === 'compiler.js') {
-			content = content.replace(/require\((['"])\.\/themes\1\)/g, 'require("./themes.cjs")');
+			content = content.replace(/require\((['"])\.\/(themes|transpiler)\1\)/g, 'require("./$2.cjs")');
 		}
 		await writeFile(path.join(staging, 'lib', file.replace(/\.js$/, '.cjs')), content, 'utf8');
 	}
@@ -22,6 +22,7 @@ try {
 	await cp(path.join(root, 'assets'), path.join(staging, 'assets'), { recursive: true });
 	await cp(path.join(root, 'snippets'), path.join(staging, 'snippets'), { recursive: true });
 	await cp(path.join(root, 'LICENSE'), path.join(staging, 'LICENSE'));
+	await cp(path.join(root, 'THIRD_PARTY_NOTICES.md'), path.join(staging, 'THIRD_PARTY_NOTICES.md'));
 	await mkdir(destination, { recursive: true });
 	execFileSync(process.execPath, [process.env.npm_execpath, 'pack', '--pack-destination', destination], {
 		cwd: staging, stdio: 'inherit',

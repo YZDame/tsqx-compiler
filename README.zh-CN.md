@@ -42,7 +42,7 @@
 
 | 工具 | 安装方式 |
 |------|---------|
-| **tsqx** | `pip install tsqx`（上游发行包）；若需可编辑安装，请先克隆 [vEnhance/tsqx](https://github.com/vEnhance/tsqx)，再在**上游仓库**执行 `pip install -e .` |
+| **tsqx**（仅 Python 后端） | `pip install tsqx`（上游发行包）；若需可编辑安装，请先克隆 [vEnhance/tsqx](https://github.com/vEnhance/tsqx)，再在**上游仓库**执行 `pip install -e .` |
 | **Asymptote** | `brew install asymptote` (macOS) / `apt install asymptote` (Linux) / [Windows 安装程序](https://asymptote.sourceforge.io/) |
 | **Poppler** | `brew install poppler`（macOS）/ `apt install poppler-utils`（Linux）；持久预览和 SVG/PNG 导出需要 |
 | **VS Code** | ≥ 1.109.0 |
@@ -75,6 +75,7 @@
   "tsqx.autoCompileOnSave": true,   // 保存时自动编译（默认：true）
   "tsqx.autoCompileDelay": 1000,    // 保存后自动编译前的延迟（毫秒）
   "tsqx.compilationTimeout": 30,    // 每次编译的最大秒数
+  "tsqx.transpilerBackend": "python", // 实验性选项："typescript"
   "tsqx.tsqxPath": "tsqx",          // tsqx 可执行文件路径
   "tsqx.asyPath": "asy",            // Asymptote 可执行文件路径
   "tsqx.pdfConverterPath": "pdftocairo", // 预览/导出使用的 Poppler 转换器
@@ -89,13 +90,15 @@
 
 例如，使用 `["-p", "-s", "200"]` 传入尺寸参数。旧版字符串配置仍然兼容。扩展会直接启动命令，不经过 shell。
 
+将 `tsqx.transpilerBackend` 设为 `typescript`，即可试用内置的 TSQX v1.0.0 转译器，无需安装 Python。它支持 `-p`/`--pre`、`-b`/`--soft-label`、`-t`/`--terse` 和 `-s`/`--size`，也支持 `-pts5cm` 这类紧凑写法。默认的 `python` 后端继续支持自定义命令行参数。两个后端都依赖 Asymptote 生成 PDF，并使用 Poppler 预览和导出图片。版权信息见[第三方声明](THIRD_PARTY_NOTICES.md)。
+
 当 `tsqx.theme` 为 `auto` 时，扩展会先向上查找目录中的 `.tsqxrc.json`（`"theme"` 字段）或 `project.yaml`（`tsqx_theme:` 字段）；未配置时，若检测到源码使用了 `given`/`aux`/`key`/`fill1` 等语义令牌或 `otherPt`/`check_perp` 等 `ldgeo` 函数，则自动以 `classic` 主题编译期注入（`.tsqx` 源码保持零样板）。
 
 相对输出目录以工作区根目录为基准，并保留源码的子目录结构。例如 `chapter1/figures/a.tsqx` 会输出为 `.tsqx-build/chapter1/figures/a.pdf`。同时支持绝对路径以及 `${workspaceFolder}`、`${fileDirname}` 变量。
 
 ## 首次使用设置
 
-第一次打开 TSQX 编辑器时，扩展会询问是否运行设置向导。向导会检查已配置的 `tsqx`、`asy` 和 `pdftocairo` 命令，然后选择将产物放在源码旁或 `.tsqx-build` 中，并设置是否保存时自动编译。之后可随时运行 **TSQX: 运行首次使用设置**。
+第一次打开 TSQX 编辑器时，扩展会询问是否运行设置向导。向导会检查所选转译器、`asy` 和 `pdftocairo`，然后让你选择将产物放在源码旁或 `.tsqx-build` 中，并设置是否保存时自动编译。之后可随时运行 **TSQX: 运行首次使用设置**。
 
 ## 语言辅助
 
@@ -140,7 +143,7 @@ npm run smoke:compile -- /Users/leyudame/Documents/tsqx/examples/figures/fig1.ts
 
 ## 工作原理
 
-1. `tsqx -p < input.tsqx > output.asy` — 生成 Asymptote 源码
+1. `tsqx -p < input.tsqx > output.asy`（或使用实验性内置 TypeScript 转译器）— 生成 Asymptote 源码
 2. `asy output.asy` — 编译为 PDF
 3. PDF 被转换成缓存 SVG，供持久 Webview 预览；正式 PDF 仍可单独打开
 

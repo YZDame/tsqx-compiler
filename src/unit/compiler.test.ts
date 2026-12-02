@@ -138,6 +138,80 @@ process.exit(2);`);
   }
 });
 
+test('the built-in transpiler reports the source line and preserves prior output on parse errors', async () => {
+  const fixture = await createFixture();
+  try {
+    await fs.promises.writeFile(fixture.sourcePath, 'A = (0,0)\nB = (foot A B\n');
+    await fs.promises.writeFile(fixture.asyPath, 'old asy');
+    await fs.promises.writeFile(fixture.pdfPath, 'old pdf');
+
+    const result = await compileTsqx(fixture.sourcePath, {
+      timeout: 10,
+      transpilerBackend: 'typescript',
+      tsqxPath: 'unused-tsqx',
+      asyPath: 'unused-asy',
+      extraArgs: ['-p'],
+    });
+
+    assert.equal(result.success, false);
+    assert.deepEqual(result.issues, [{
+      severity: 'error',
+      stage: 'tsqx',
+      message: 'TSQX line 2: Unexpected end of line',
+      targetPath: fixture.sourcePath,
+      line: 2,
+    }]);
+    assert.equal(await fs.promises.readFile(fixture.asyPath, 'utf8'), 'old asy');
+    assert.equal(await fs.promises.readFile(fixture.pdfPath, 'utf8'), 'old pdf');
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('an explicit compact size takes precedence over the diagram scale', async () => {
+  const fixture = await createFixture();
+  try {
+    const result = await compileTsqx(fixture.sourcePath, {
+      timeout: 10,
+      transpilerBackend: 'typescript',
+      tsqxPath: 'unused-tsqx',
+      asyPath: 'unused-asy',
+      extraArgs: ['-ps5cm'],
+      scale: 'wide',
+    });
+
+    assert.equal(result.issues[0]?.stage, 'asy');
+    assert.match(await fs.promises.readFile(fixture.asyPath, 'utf8'), /^size\(5cm\);$/m);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('the built-in transpiler supports standalone themed ASY export', async () => {
+  const fixture = await createFixture();
+  try {
+    await fs.promises.writeFile(fixture.sourcePath, '~triangle A B C\nA--B--C--cycle / fill1 / given\n');
+    const result = await compileTsqx(fixture.sourcePath, {
+      timeout: 10,
+      transpilerBackend: 'typescript',
+      tsqxPath: 'unused-tsqx',
+      asyPath: 'unused-asy',
+      extraArgs: ['-p'],
+      theme: 'classic',
+      scale: 'compact',
+      standalone: true,
+    });
+
+    assert.equal(result.issues[0]?.stage, 'asy');
+    const asy = await fs.promises.readFile(fixture.asyPath, 'utf8');
+    assert.match(asy, /^size\(5\.5cm\);$/m);
+    assert.match(asy, /Begin inlined ldgeo\.asy \(theme: classic\)/);
+    assert.match(asy, /applytheme\("classic"\);/);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test('compileTsqx updates ASY but keeps prior PDF when Asymptote fails', { skip: process.platform === 'win32' }, async () => {
   const fixture = await createFixture();
   try {

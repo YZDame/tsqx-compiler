@@ -42,7 +42,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
 
 | Tool | Install |
 |------|---------|
-| **tsqx** | `pip install tsqx` (upstream package); for editable installation clone [vEnhance/tsqx](https://github.com/vEnhance/tsqx), then run `pip install -e .` **there** |
+| **tsqx** (Python backend only) | `pip install tsqx` (upstream package); for editable installation clone [vEnhance/tsqx](https://github.com/vEnhance/tsqx), then run `pip install -e .` **there** |
 | **Asymptote** | `brew install asymptote` (macOS) / `apt install asymptote` (Linux) / [Windows installer](https://asymptote.sourceforge.io/) |
 | **Poppler** | `brew install poppler` (macOS) / `apt install poppler-utils` (Linux); required for persistent preview and SVG/PNG export |
 | **VS Code** | ≥ 1.109.0 |
@@ -75,6 +75,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
   "tsqx.autoCompileOnSave": true,   // auto-compile on save (default: true)
   "tsqx.autoCompileDelay": 1000,    // delay in ms before auto-compile after save
   "tsqx.compilationTimeout": 30,    // max seconds per compilation
+  "tsqx.transpilerBackend": "python", // experimental alternative: "typescript"
   "tsqx.tsqxPath": "tsqx",          // path to tsqx executable
   "tsqx.asyPath": "asy",            // path to Asymptote executable
   "tsqx.pdfConverterPath": "pdftocairo", // Poppler converter used by preview/export
@@ -89,13 +90,15 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
 
 For example, use `["-p", "-s", "200"]` to pass a size. Legacy string values remain supported. Commands are executed directly without a shell.
 
+Set `tsqx.transpilerBackend` to `typescript` to try the built-in TSQX v1.0.0 transpiler without installing Python. It accepts `-p`/`--pre`, `-b`/`--soft-label`, `-t`/`--terse`, and `-s`/`--size`, including compact arguments such as `-pts5cm`. The default `python` backend continues to accept custom CLI arguments. Both backends require Asymptote for PDF output and Poppler for preview and image export. See [third-party notices](THIRD_PARTY_NOTICES.md) for attribution.
+
 With `"tsqx.theme": "auto"`, the extension first checks ancestor `.tsqxrc.json` (`theme`) and `project.yaml` (`tsqx_theme`) files; otherwise it activates `classic` automatically whenever semantic tokens (`given`, `aux`, `key`, `fill1`, ...) or `ldgeo.asy` helpers (`otherPt`, `check_perp`, ...) appear in the `.tsqx` source (keeping `.tsqx` files zero-boilerplate).
 
 Relative output directories are resolved from the workspace root. The source folder structure is retained below that directory, so `chapter1/figures/a.tsqx` becomes `.tsqx-build/chapter1/figures/a.pdf`. Absolute paths and the `${workspaceFolder}` / `${fileDirname}` variables are also supported.
 
 ## First-Use Setup
 
-When the first TSQX editor opens, the extension offers to run setup. It checks the configured `tsqx`, `asy`, and `pdftocairo` commands, then lets you choose whether outputs stay beside source files or under `.tsqx-build`, and whether save-time compilation is enabled. Run **TSQX: Run First-Use Setup** at any time to repeat it.
+When the first TSQX editor opens, the extension offers to run setup. It checks the selected transpiler, `asy`, and `pdftocairo`, then lets you choose whether outputs stay beside source files or under `.tsqx-build`, and whether save-time compilation is enabled. Run **TSQX: Run First-Use Setup** at any time to repeat it.
 
 ## Language Assistance
 
@@ -140,7 +143,7 @@ Release workflow details are documented in [docs/RELEASE.md](./docs/RELEASE.md).
 
 ## How It Works
 
-1. `tsqx -p < input.tsqx > output.asy` — generates Asymptote source
+1. `tsqx -p < input.tsqx > output.asy` (or the experimental built-in TypeScript transpiler) — generates Asymptote source
 2. `asy output.asy` — compiles to PDF
 3. The PDF is converted to a cached SVG for the persistent Webview preview; the formal PDF remains available separately
 

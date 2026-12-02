@@ -776,9 +776,25 @@ async function checkTranspiler(config: vscode.WorkspaceConfiguration, tsqxPath: 
 	if (config.get<string>('transpilerBackend', 'python') === 'typescript') {
 		try {
 			transpileTsqx('A = (0,0)', parseTranspilerArgs(normalizeExtraArgs(config.get<unknown>('extraTsqxArgs', ['-p']))));
-			return { label: 'tsqx', ok: true, command: 'built-in TypeScript', args: [], summary: 'Built-in transpiler available.', details: [] };
+			return {
+				label: 'tsqx',
+				ok: true,
+				command: 'built-in TypeScript',
+				args: [],
+				summary: 'Built-in transpiler available.',
+				details: [],
+				resolvedPath: 'built-in',
+			};
 		} catch (error) {
-			return { label: 'tsqx', ok: false, command: 'built-in TypeScript', args: [], summary: String(error), details: [] };
+			return {
+				label: 'tsqx',
+				ok: false,
+				command: 'built-in TypeScript',
+				args: [],
+				summary: error instanceof Error ? error.message : String(error),
+				details: [],
+				resolvedPath: 'built-in',
+			};
 		}
 	}
 	return runToolCheck('tsqx', tsqxPath, ['--help']);

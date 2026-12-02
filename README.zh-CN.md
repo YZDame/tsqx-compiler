@@ -143,7 +143,7 @@ npm run smoke:compile -- /Users/leyudame/Documents/tsqx/examples/figures/fig1.ts
 
 ## 工作原理
 
-1. `tsqx -p < input.tsqx > output.asy` — 生成 Asymptote 源码
+1. `tsqx -p < input.tsqx > output.asy`（或使用实验性内置 TypeScript 转译器）— 生成 Asymptote 源码
 2. `asy output.asy` — 编译为 PDF
 3. PDF 被转换成缓存 SVG，供持久 Webview 预览；正式 PDF 仍可单独打开
 

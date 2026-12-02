@@ -366,7 +366,7 @@
         "tsqx.tsqxPath": {
           "type": "string",
           "default": "tsqx",
-          "description": "Path to the tsqx executable"
+          "description": "Path to the tsqx executable (Python backend only)"
         },
         "tsqx.asyPath": {
           "type": "string",

@@ -231,7 +231,9 @@ export function hasExplicitTsqxSizeArg(args: readonly string[]): boolean {
     if (arg === '--') {
       break;
     }
-    if (shortOptions.exec(arg)?.[2] || resolveLongOption(arg.split('=', 1)[0]) === '--size') {
+    const separator = arg.indexOf('=');
+    const longName = separator < 0 ? arg : arg.slice(0, separator);
+    if (shortOptions.exec(arg)?.[2] || resolveLongOption(longName) === '--size') {
       return true;
     }
   }

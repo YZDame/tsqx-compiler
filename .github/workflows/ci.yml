@@ -61,6 +61,22 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Verify DSH plugin package
+        run: |
+          dsh_dir="$(mktemp -d)"
+          npm run package:dsh -- "$dsh_dir"
+          tar -xzf "$dsh_dir"/dsh-tsqx-compiler-*.tgz -C "$dsh_dir"
+          node --input-type=module -e '
+            import { createRequire } from "node:module";
+            import { pathToFileURL } from "node:url";
+            const dir = process.argv[1];
+            await import(pathToFileURL(dir + "/index.mjs").href);
+            const c = createRequire(dir + "/compile.mjs")("./lib/compiler.cjs");
+            if (typeof c.compileTsqx !== "function") process.exit(1);
+          ' "$dsh_dir/package"
+          test -f "$dsh_dir/package/THIRD_PARTY_NOTICES.md"
+          rm -rf "$dsh_dir"
+
       - name: Run extension tests
         run: xvfb-run -a npm run test:extension
 

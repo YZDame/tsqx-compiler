@@ -143,7 +143,7 @@ Release workflow details are documented in [docs/RELEASE.md](./docs/RELEASE.md).
 
 ## How It Works
 
-1. `tsqx -p < input.tsqx > output.asy` — generates Asymptote source
+1. `tsqx -p < input.tsqx > output.asy` (or the experimental built-in TypeScript transpiler) — generates Asymptote source
 2. `asy output.asy` — compiles to PDF
 3. The PDF is converted to a cached SVG for the persistent Webview preview; the formal PDF remains available separately
 

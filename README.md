@@ -1,12 +1,28 @@
-# TSQX Compiler
+<p align="center">
+  <img src="images/icon.png" width="144" height="144" alt="TSQX Compiler logo">
+</p>
 
-[VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=LYDT.tsqx-compiler)
-[![Release](https://img.shields.io/github/v/release/YZDame/tsqx-compiler)](https://github.com/YZDame/tsqx-compiler/releases/latest)
-[![CI](https://github.com/YZDame/tsqx-compiler/actions/workflows/ci.yml/badge.svg)](https://github.com/YZDame/tsqx-compiler/actions/workflows/ci.yml)
-[![GitHub Stars](https://img.shields.io/github/stars/YZDame/tsqx-compiler?style=social)](https://github.com/YZDame/tsqx-compiler)
-[![License](https://img.shields.io/github/license/YZDame/tsqx-compiler)](https://github.com/YZDame/tsqx-compiler/blob/main/LICENSE)
+<h1 align="center">TSQX Compiler</h1>
+
+<p align="center">
+  <a href="https://marketplace.visualstudio.com/items?itemName=LYDT.tsqx-compiler">
+    <img src="images/vscode-marketplace-badge.png" width="222" height="32" alt="Install from VS Code Marketplace">
+  </a>
+</p>
+
+<div align="center">
+
+[![GitHub Release](https://img.shields.io/github/v/release/YZDame/tsqx-compiler)](https://github.com/YZDame/tsqx-compiler/releases/latest)
+[![Release Downloads](https://img.shields.io/github/downloads/YZDame/tsqx-compiler/total)](https://github.com/YZDame/tsqx-compiler/releases)
+[![DeepSeek Harness Desktop](https://img.shields.io/badge/DeepSeek%20Harness-Desktop-5069ea)](#deepseek-harness)
+[![CI](https://github.com/YZDame/tsqx-compiler/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/YZDame/tsqx-compiler/actions/workflows/ci.yml)
+[![Release Build](https://github.com/YZDame/tsqx-compiler/actions/workflows/release.yml/badge.svg)](https://github.com/YZDame/tsqx-compiler/actions/workflows/release.yml)
+[![License](https://img.shields.io/github/license/YZDame/tsqx-compiler)](LICENSE)
+[![GitHub Stars](https://img.shields.io/github/stars/YZDame/tsqx-compiler)](https://github.com/YZDame/tsqx-compiler)
 
 English | [简体中文](README.zh-CN.md)
+
+</div>
 
 Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality PDF diagrams via [Asymptote](https://asymptote.sourceforge.io/), with **live preview**, **syntax highlighting**, and **auto-compile** — all inside VS Code.
 

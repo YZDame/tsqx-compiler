@@ -1,12 +1,28 @@
-# TSQX 编译器
+<p align="center">
+  <img src="images/icon.png" width="144" height="144" alt="TSQX 编译器标志">
+</p>
 
-[VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=LYDT.tsqx-compiler)
-[![最新版本](https://img.shields.io/github/v/release/YZDame/tsqx-compiler)](https://github.com/YZDame/tsqx-compiler/releases/latest)
-[![CI](https://github.com/YZDame/tsqx-compiler/actions/workflows/ci.yml/badge.svg)](https://github.com/YZDame/tsqx-compiler/actions/workflows/ci.yml)
-[![GitHub Stars](https://img.shields.io/github/stars/YZDame/tsqx-compiler?style=social)](https://github.com/YZDame/tsqx-compiler)
-[![许可证](https://img.shields.io/github/license/YZDame/tsqx-compiler)](https://github.com/YZDame/tsqx-compiler/blob/main/LICENSE)
+<h1 align="center">TSQX 编译器</h1>
+
+<p align="center">
+  <a href="https://marketplace.visualstudio.com/items?itemName=LYDT.tsqx-compiler">
+    <img src="images/vscode-marketplace-badge.png" width="222" height="32" alt="在 VS Code Marketplace 安装">
+  </a>
+</p>
+
+<div align="center">
+
+[![GitHub Release](https://img.shields.io/github/v/release/YZDame/tsqx-compiler)](https://github.com/YZDame/tsqx-compiler/releases/latest)
+[![Release Downloads](https://img.shields.io/github/downloads/YZDame/tsqx-compiler/total)](https://github.com/YZDame/tsqx-compiler/releases)
+[![DeepSeek Harness Desktop](https://img.shields.io/badge/DeepSeek%20Harness-Desktop-5069ea)](#deepseek-harness)
+[![CI](https://github.com/YZDame/tsqx-compiler/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/YZDame/tsqx-compiler/actions/workflows/ci.yml)
+[![Release Build](https://github.com/YZDame/tsqx-compiler/actions/workflows/release.yml/badge.svg)](https://github.com/YZDame/tsqx-compiler/actions/workflows/release.yml)
+[![License](https://img.shields.io/github/license/YZDame/tsqx-compiler)](LICENSE)
+[![GitHub Stars](https://img.shields.io/github/stars/YZDame/tsqx-compiler)](https://github.com/YZDame/tsqx-compiler)
 
 [English](README.md) | 简体中文
+
+</div>
 
 在 VS Code 中将 [TSQX](https://github.com/vEnhance/tsqx) 几何图形文件编译为高质量的 PDF 图表（通过 [Asymptote](https://asymptote.sourceforge.io/)），支持**实时预览**、**语法高亮**和**自动编译**。
 

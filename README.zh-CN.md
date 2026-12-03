@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="images/icon.png" width="144" height="144" alt="TSQX 编译器标志">
+  <img src="https://raw.githubusercontent.com/YZDame/tsqx-compiler/main/images/icon.png" width="144" height="144" alt="TSQX 编译器标志">
 </p>
 
 <h1 align="center">TSQX 编译器</h1>
 
 <p align="center">
   <a href="https://marketplace.visualstudio.com/items?itemName=LYDT.tsqx-compiler">
-    <img src="images/vscode-marketplace-badge.png" width="222" height="32" alt="在 VS Code Marketplace 安装">
+    <img src="https://raw.githubusercontent.com/YZDame/tsqx-compiler/main/images/vscode-marketplace-badge.png" width="222" height="32" alt="在 VS Code Marketplace 安装">
   </a>
 </p>
 
@@ -20,7 +20,7 @@
 [![License](https://img.shields.io/github/license/YZDame/tsqx-compiler)](LICENSE)
 [![GitHub Stars](https://img.shields.io/github/stars/YZDame/tsqx-compiler)](https://github.com/YZDame/tsqx-compiler)
 
-[English](README.md) | 简体中文
+[English](https://github.com/YZDame/tsqx-compiler/blob/main/README.md) | 简体中文
 
 </div>
 

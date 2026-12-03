@@ -1,6 +1,6 @@
 {
   "name": "dsh-tsqx-compiler",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "DeepSeek Harness tool and skill for TSQX geometry snippets and compilation to Asymptote and PDF.",
   "license": "MIT",
   "type": "module",

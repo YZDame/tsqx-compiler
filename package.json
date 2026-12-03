@@ -30,6 +30,19 @@
     "workspaceContains:**/*.tsqx"
   ],
   "main": "./out/extension.js",
+  "files": [
+    "assets/",
+    "images/",
+    "language-configuration.json",
+    "out/*.js",
+    "snippets/",
+    "syntaxes/",
+    "CHANGELOG.md",
+    "LICENSE",
+    "README.md",
+    "README.zh-CN.md",
+    "THIRD_PARTY_NOTICES.md"
+  ],
   "contributes": {
     "viewsContainers": {
       "activitybar": [

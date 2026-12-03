@@ -4,6 +4,12 @@ All notable changes to the TSQX Compiler extension will be documented in this fi
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-04
+
+### Changed
+- Carry the centered TSQX logo and dedicated VS Code Marketplace badge into the packaged README.
+- Match the DeepSeek Harness README branding to the VS Code extension and use hosted images across package listings.
+
 ## [0.6.0] - 2026-12-03
 
 ### Added

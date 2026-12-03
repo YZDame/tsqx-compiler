@@ -1,22 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="TSQX triangle and inscribed circle">
-  <defs>
-    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#fffdf5"/>
-      <stop offset="1" stop-color="#edf6f3"/>
-    </linearGradient>
-    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
-      <path d="M32 0H0v32" fill="none" stroke="#79989b" stroke-opacity=".24" stroke-width="2"/>
-    </pattern>
-  </defs>
-  <rect x="12" y="12" width="488" height="488" rx="109" fill="url(#paper)" stroke="#d5e2dc" stroke-width="3"/>
-  <rect x="36" y="36" width="440" height="440" rx="86" fill="url(#grid)"/>
-  <path d="M256 98 88 389h336Z" fill="#f8fcfa" stroke="#254865" stroke-width="17" stroke-linejoin="round"/>
-  <circle cx="256" cy="291" r="93" fill="#d0f0e8" stroke="#168671" stroke-width="14"/>
-  <path d="M256 291v93" fill="none" stroke="#168671" stroke-width="5" stroke-dasharray="8 9"/>
-  <circle cx="256" cy="291" r="10" fill="#168671"/>
-  <g fill="#f3b364" stroke="#254865" stroke-width="5">
-    <circle cx="256" cy="98" r="12"/>
-    <circle cx="88" cy="389" r="12"/>
-    <circle cx="424" cy="389" r="12"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">TSQX Compiler</title>
+  <desc id="desc">A two-by-two TSQX mark assembled from basic geometric shapes in blue, green, and gold.</desc>
+  <g transform="translate(65 64)" aria-label="T">
+    <rect x="4" y="9" width="82" height="51" fill="#65B8E6"/>
+    <rect x="94" y="9" width="82" height="51" fill="#83C78D"/>
+    <polygon points="49,68 131,68 90,172" fill="#F2C65D"/>
+  </g>
+  <g transform="translate(266 65)" aria-label="S">
+    <g fill="#65B8E6">
+      <path d="M86 3A48 48 0 0 0 86 99Z"/>
+      <rect x="94" y="3" width="37" height="37"/>
+    </g>
+    <g transform="rotate(180 90 90)" fill="#83C78D">
+      <path d="M86 3A48 48 0 0 0 86 99Z"/>
+      <rect x="94" y="3" width="37" height="37"/>
+    </g>
+  </g>
+  <g transform="translate(65 265)" aria-label="Q">
+    <path d="M82 162A80 80 0 1 1 162 82H119A37 37 0 1 0 82 119Z" fill="#83C78D"/>
+    <polygon points="136,104 166,134 136,164 106,134" fill="#F2C65D"/>
+  </g>
+  <g transform="translate(266 257)" aria-label="X">
+    <polygon points="10,61 61,10 82,82" fill="#65B8E6"/>
+    <polygon points="119,10 170,61 98,82" fill="#F2C65D"/>
+    <polygon points="170,119 119,170 98,98" fill="#65B8E6"/>
+    <polygon points="61,170 10,119 82,98" fill="#F2C65D"/>
   </g>
 </svg>

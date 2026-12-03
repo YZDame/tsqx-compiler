@@ -75,8 +75,8 @@
   "Two path intersections": {
     "prefix": "tsqx-path-intersections",
     "body": [
-      "${1:X} = IP (${3:Line A B}) (${4:unitcircle})",
-      "${2:Y} = OP (${3:Line A B}) (${4:unitcircle})"
+      "${1:X} = IP (${3:CP A B}) (${4:CP B A})",
+      "${2:Y} = OP (${3:CP A B}) (${4:CP B A})"
     ],
     "description": "Define both intersection points of two paths",
     "category": "Points & Intersections"
@@ -160,7 +160,11 @@
   },
   "Extended line": {
     "prefix": "tsqx-line",
-    "body": "Line ${1:A} ${2:B} / ${3:aux}",
+    "body": [
+      "${3:U} := interp ${1:A} ${2:B} -0.6",
+      "${4:V} := interp ${1:A} ${2:B} 1.6",
+      "${3:U}--${4:V} / ${5:aux}"
+    ],
     "description": "Draw a line extending past A and B",
     "category": "Drawing & Styling"
   },

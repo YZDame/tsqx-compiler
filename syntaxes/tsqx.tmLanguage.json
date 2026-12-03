@@ -62,7 +62,7 @@
             }
         },
         "draw-command": {
-            "match": "^([A-Z][A-Za-z0-9_']*(?:\\s*--\\s*[A-Z][A-Za-z0-9_']*)*(?:\\s*--\\s*cycle)?|incircle|circumcircle|unitcircle|CP|CR|Line)(.*)$",
+            "match": "^([A-Z][A-Za-z0-9_']*(?:\\s*--\\s*[A-Z][A-Za-z0-9_']*)*(?:\\s*--\\s*cycle)?|incircle|circumcircle|unitcircle|CP|CR|Line|line)(.*)$",
             "captures": {
                 "1": {
                     "name": "entity.name.function.draw.tsqx"
@@ -95,7 +95,7 @@
             "name": "keyword.operator.direct.tsqx"
         },
         "builtins": {
-            "match": "\\b(dir|incenter|circumcenter|orthocenter|centroid|midpoint|foot|extension|incircle|circumcircle|unitcircle|CP|CR|IP|OP|Line|cycle|triangle|regular|abs|conj|reflect|rotate|shift|scale)\\b",
+            "match": "\\b(dir|incenter|circumcenter|orthocenter|centroid|midpoint|foot|extension|incircle|circumcircle|unitcircle|CP|CR|IP|OP|Line|line|interp|cycle|triangle|regular|abs|conj|reflect|rotate|shift|scale)\\b",
             "name": "support.function.builtin.tsqx"
         },
         "point-reference": {

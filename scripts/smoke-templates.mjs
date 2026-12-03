@@ -8,14 +8,25 @@ import path from 'node:path';
 const require = createRequire(import.meta.url);
 const { compileTsqx } = require('../out/compiler.js');
 const { FIGURE_TEMPLATES } = require('../out/figureTemplates.js');
+const snippets = Object.values(require('../snippets/tsqx.json'));
+const compatibilitySnippets = ['tsqx-line', 'tsqx-path-intersections'].map(prefix => {
+	const snippet = snippets.find(candidate => candidate.prefix === prefix);
+	if (!snippet) {
+		throw new Error(`Missing snippet: ${prefix}`);
+	}
+	const body = [snippet.body].flat().join('\n');
+	const source = body.replace(/\$\{\d+:([^}]+)\}/g, '$1');
+	return { label: prefix, content: `~triangle A B C\n${source}\n` };
+});
+const figures = [...FIGURE_TEMPLATES, ...compatibilitySnippets];
 
 const tempDirectory = await mkdtemp(path.join(tmpdir(), 'tsqx-templates-'));
 const tsqxPath = process.env.TSQX_PATH || 'tsqx';
 const asyPath = process.env.ASY_PATH || 'asy';
 
 try {
-	for (let index = 0; index < FIGURE_TEMPLATES.length; index += 1) {
-		const template = FIGURE_TEMPLATES[index];
+	for (let index = 0; index < figures.length; index += 1) {
+		const template = figures[index];
 		const sourcePath = path.join(tempDirectory, `template-${index + 1}.tsqx`);
 		await writeFile(sourcePath, template.content, 'utf8');
 		const result = await compileTsqx(sourcePath, {
@@ -30,7 +41,7 @@ try {
 		}
 		console.log(`✓ ${template.label}`);
 	}
-	console.log(`${FIGURE_TEMPLATES.length} template smoke compile(s) passed.`);
+	console.log(`${figures.length} figure smoke compile(s) passed.`);
 } finally {
 	await rm(tempDirectory, { recursive: true, force: true });
 }

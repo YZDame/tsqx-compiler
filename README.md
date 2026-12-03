@@ -106,6 +106,8 @@ Builtin function completion and hover help include links to the [TSQX syntax ref
 
 Completion includes documented TSQX and `ldgeo.asy` geometry functions, points already defined in the current document, semantic theme tokens (`given`, `aux`, `key`, `circ`, `fill1`, ...), colors, and pen styles. Hover shows function signatures, semantic role descriptions, or the nearest preceding point definition. The editor also reports live lint warnings for common TSQX parser traps (missing `/` before stroke styles, parenthesized pen calls after `/`, spaced infix minus, and parenthesized expressions joined directly with `--`).
 
+The `tsqx-line` and `tsqx-path-intersections` snippets work with upstream TSQX 1.0.0 and the newer Python compiler. If an older diagram uses `Line A B` and the Python compiler reports it missing, use `line A B` for drawing. For a finite path to use with `IP` or `OP`, insert `tsqx-line` and use the resulting endpoint path.
+
 ## Diagnostics and Failed Previews
 
 When Asymptote reports an error, the Problems panel records its exact location in the **generated `.asy`** file and also shows a summary at the start of the original `.tsqx` file, with related information linking to the generated location. This is **not** an exact ASY-to-TSQX line source map. Open **TSQX: Open Generated ASY** to inspect it.

@@ -4,6 +4,19 @@ All notable changes to the TSQX Compiler extension will be documented in this fi
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-03
+
+### Added
+- Support ldgeo semantic theme presets, standalone themed Asymptote export, and editor warnings for common TSQX syntax traps.
+- Add an optional experimental TypeScript transpiler compatible with the upstream TSQX 1.0.0 Python CLI.
+
+### Changed
+- Replace the Marketplace icon with a compact 2×2 TSQX mark made of blue, green, and gold geometric shapes.
+- Use portable TSQX in the extended-line and two-path intersection snippets and suggest the native Asymptote line in completions.
+
+### Testing
+- Compile the built-in templates and affected snippets to PDF with both the PyPI toolchain and upstream main.
+
 ## [0.5.1] - 2026-11-16
 
 ### Fixed

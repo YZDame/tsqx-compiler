@@ -44,7 +44,7 @@ export const TSQX_BUILTINS: readonly TsqxBuiltin[] = [
   builtin('CR', 'CR P r', 'Circle centered at P with radius r.', 'CR ${1:P} ${2:r}'),
   builtin('IP', 'IP p q', 'Index-0 intersection of two paths. For the second intersection excluding a known vertex, prefer otherPt.', 'IP ${1:p} ${2:q}'),
   builtin('OP', 'OP p q', 'Index-1 intersection of two paths. Does not guarantee the non-vertex branch; prefer otherPt.', 'OP ${1:p} ${2:q}'),
-  builtin('Line', 'Line A B', 'Extended line through points A and B (0.6x extension on each side).', 'Line ${1:A} ${2:B}'),
+  builtin('line', 'line A B', 'Native Asymptote line through A and B for drawing. Use the tsqx-line snippet to construct a finite extended path.', 'line ${1:A} ${2:B}'),
   builtin('rotate', 'rotate angle center', 'Asymptote rotation transform.', 'rotate ${1:-30} ${2:O}'),
   builtin('reflect', 'reflect A B', 'Asymptote reflection transform across line AB.', 'reflect ${1:A} ${2:B}'),
   builtin('shift', 'shift vector', 'Asymptote translation transform.', 'shift (${1:0}, ${2:1})'),

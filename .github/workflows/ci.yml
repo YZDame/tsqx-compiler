@@ -81,7 +81,15 @@ jobs:
         run: xvfb-run -a npm run test:extension
 
   toolchain-smoke:
-    name: Real TSQX → Asymptote → PDF smoke test
+    name: Real TSQX → Asymptote → PDF smoke test (${{ matrix.toolchain }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - toolchain: PyPI
+            requirement: tsqx==1.0.0
+          - toolchain: upstream main
+            requirement: git+https://github.com/vEnhance/tsqx.git@main
     runs-on: ubuntu-latest
 
     steps:
@@ -101,8 +109,10 @@ jobs:
 
       - name: Install the upstream TSQX toolchain
         timeout-minutes: 8
+        env:
+          TSQX_REQUIREMENT: ${{ matrix.requirement }}
         run: |
-          python -m pip install tsqx==1.0.0
+          python -m pip install "$TSQX_REQUIREMENT"
           apt_options=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
           sudo apt-get "${apt_options[@]}" update
           sudo apt-get "${apt_options[@]}" install -y --no-install-recommends asymptote texlive-latex-base texlive-latex-recommended
@@ -113,14 +123,16 @@ jobs:
           npm run compile
 
       - name: Compare TypeScript against Python reference
+        if: matrix.toolchain == 'PyPI'
         env:
           TSQX_REFERENCE_PYTHON: python
         run: node --test out/unit/transpiler.test.js
 
-      - name: Compile built-in templates to real PDFs (Python)
+      - name: Compile built-in templates and compatibility snippets (Python)
         run: npm run smoke:templates
 
-      - name: Compile built-in templates to real PDFs (TypeScript)
+      - name: Compile built-in templates and compatibility snippets (TypeScript)
+        if: matrix.toolchain == 'PyPI'
         env:
           TSQX_TRANSPILER_BACKEND: typescript
         run: npm run smoke:templates

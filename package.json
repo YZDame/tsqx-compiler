@@ -2,7 +2,7 @@
   "name": "tsqx-compiler",
   "displayName": "TSQX Compiler",
   "description": "Compile TSQX geometry files to Asymptote and PDF with live preview",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "publisher": "LYDT",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -359,7 +359,10 @@
         },
         "tsqx.transpilerBackend": {
           "type": "string",
-          "enum": ["python", "typescript"],
+          "enum": [
+            "python",
+            "typescript"
+          ],
           "default": "python",
           "description": "Select the upstream Python CLI or experimental built-in TSQX v1.0.0-compatible TypeScript transpiler. Asymptote is still required."
         },

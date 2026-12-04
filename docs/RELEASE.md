@@ -64,8 +64,9 @@ Pushing a tag like `v0.1.1` triggers `.github/workflows/release.yml`, which:
 - builds a `.vsix`
 - packages the DSH bundle with `npm run package:dsh` and uploads it alongside the `.vsix`
 - publishes to the VS Code Marketplace when `VSCE_PAT` is configured
+- publishes new `tsqx-compiler` and `dsh-tsqx-compiler` package versions through npm Trusted Publishing
 
-The workflow can also be started manually for an existing tag. Manual recovery does not publish to the Marketplace unless explicitly requested.
+The workflow can also be started manually for an existing tag. Manual recovery offers separate opt-in switches for Marketplace and npm publishing.
 
 The DSH package has its own version in `plugins/dsh-tsqx-compiler/package.json`. To build the installable tarball locally, run `npm ci` and `npm run package:dsh`. The tarball is written to `dist/`.
 
@@ -74,3 +75,5 @@ The DSH package has its own version in `plugins/dsh-tsqx-compiler/package.json`.
 - `VSCE_PAT`: Visual Studio Marketplace personal access token
 
 GitHub Release creation uses the default `GITHUB_TOKEN`.
+
+For npm, configure both packages to trust the GitHub Actions workflow `release.yml` in `YZDame/tsqx-compiler` with the `npm` environment and direct publishing enabled. The release job passes the verified tarballs to a separate OIDC job. Bump the DSH manifest version when its npm contents change. The npm job skips versions that already exist.

@@ -7,7 +7,9 @@ import {
   compileTsqx,
   isOutputStale,
   normalizeExtraArgs,
+  shouldUseTypescriptTranspiler,
   splitCommandLine,
+  transpileTsqxFile,
 } from '../compiler';
 
 test('splitCommandLine preserves quoted and escaped arguments', () => {
@@ -182,6 +184,32 @@ test('an explicit compact size takes precedence over the diagram scale', async (
 
     assert.equal(result.issues[0]?.stage, 'asy');
     assert.match(await fs.promises.readFile(fixture.asyPath, 'utf8'), /^size\(5cm\);$/m);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('transpileTsqxFile exports standalone ASY without invoking Asymptote', async () => {
+  const fixture = await createFixture();
+  try {
+    await fs.promises.writeFile(fixture.sourcePath, '~triangle A B C\nA--B--C--cycle / fill1 / given\n');
+    const result = await transpileTsqxFile(fixture.sourcePath, {
+      timeout: 10,
+      transpilerBackend: 'auto',
+      tsqxPath: 'nonexistent-tsqx',
+      extraArgs: ['-p'],
+      theme: 'classic',
+      scale: 'compact',
+      standalone: true,
+      writeToDisk: false,
+    });
+    assert.equal(result.success, true);
+    assert.equal(result.theme, 'classic');
+    assert.match(result.asySource ?? '', /^size\(5\.5cm\);$/m);
+    assert.match(result.asySource ?? '', /applytheme\("classic"\);/);
+    assert.equal(shouldUseTypescriptTranspiler('auto', ['-p']), true);
+    assert.equal(shouldUseTypescriptTranspiler('auto', ['--custom']), false);
+    assert.equal(shouldUseTypescriptTranspiler('python', ['-p']), false);
   } finally {
     await fixture.cleanup();
   }

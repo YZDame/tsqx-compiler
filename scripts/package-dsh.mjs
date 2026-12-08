@@ -11,10 +11,10 @@ const staging = await mkdtemp(path.join(tmpdir(), 'dsh-tsqx-package-'));
 try {
 	await cp(path.join(root, 'plugins/dsh-tsqx-compiler'), staging, { recursive: true });
 	await mkdir(path.join(staging, 'lib'));
-	for (const file of ['compiler.js', 'themes.js', 'transpiler.js', 'figureTemplates.js']) {
+	for (const file of ['compiler.js', 'themes.js', 'transpiler.js', 'figureTemplates.js', 'artifactCache.js', 'asyWorkerPool.js', 'nativeEngine.js', 'texGlyphCache.js']) {
 		let content = await readFile(path.join(root, 'out', file), 'utf8');
-		if (file === 'compiler.js') {
-			content = content.replace(/require\((['"])\.\/(themes|transpiler)\1\)/g, 'require("./$2.cjs")');
+		if (file === 'compiler.js' || file === 'artifactCache.js' || file === 'asyWorkerPool.js' || file === 'nativeEngine.js' || file === 'texGlyphCache.js') {
+			content = content.replace(/require\((['"])\.\/(themes|transpiler|artifactCache|asyWorkerPool|nativeEngine|texGlyphCache|compiler)\1\)/g, 'require("./$2.cjs")');
 		}
 		await writeFile(path.join(staging, 'lib', file.replace(/\.js$/, '.cjs')), content, 'utf8');
 	}

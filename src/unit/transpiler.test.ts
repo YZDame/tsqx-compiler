@@ -2,7 +2,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { hasExplicitTsqxSizeArg, parseTranspilerArgs, transpileTsqx, TranspileSyntaxError } from '../transpiler';
+import {
+  canUseTypescriptBackend,
+  hasExplicitTsqxSizeArg,
+  parseTranspilerArgs,
+  transpileTsqx,
+  transpileTsqxWithSourceMap,
+  TranspileSyntaxError,
+} from '../transpiler';
 import { FIGURE_TEMPLATES } from '../figureTemplates';
 
 const upstreamInput = "~triangle A B C\n\nP = (1, 2)\nP = foot A B C\nP = foot(A, B, C)\nP = dir(180)\n\n# comment\nP := dir(1, 2) # comment\n\nP_1 ;= foot A B C\nP_2 := foot A B C\nP_3 dl= foot A B C\nP_4 d= foot A B C\nP_5 l= foot A B C\n\nP_6 S = (1, 2)\nP_7 NE = (1, 2)\nP_8 4E2N = (1, 2)\nP_9 1N1SE1N = (1, 2)\n\nP := midpoint A--B\nP := midpoint (foot A B C)--B\nP := midpoint B--(foot A B C)\nP := midpoint (foot A B C)--(foot B C A)\n\nP := (rotate -30 E)(D)\nP := (rotate -30 E)(foot A B C)\nP := (shift (0, 1))(rotate -30 E)(foot A B C)\nP := (rotate -30 E)(extension A (foot A B C) C E)\n\nA--B--C--cycle\n(foot A B C)--D\nD--(foot A B C)\n(foot A B C)--(foot B C A)\ncircumcircle A B C\ncircumcircle A (extension A B C D) E\n\nA--B / blue\nA--B / dashed\nA--B / dashed blue\nA--B--C--cycle / lightgray / blue\nA--B--C--cycle / 0.2 lightgray / dashed blue\nA--B--C--cycle / 0.2 lightgray /";
@@ -48,6 +55,20 @@ test('handles ~regular generation and line-numbered syntax errors', () => {
     (error: unknown) => error instanceof TranspileSyntaxError && error.line === 2 && /Missing expression/.test(error.message));
   assert.throws(() => transpileTsqx('A = (0,0)\nB bad = (1,1)\n'),
     (error: unknown) => error instanceof TranspileSyntaxError && error.line === 2 && /point name/.test(error.message));
+});
+
+test('transpileTsqxWithSourceMap maps generated ASY lines back to exact TSQX lines', () => {
+  const source = '~triangle A B C\n# comment\nH = orthocenter A B C\nA--H / blue\n';
+  const { asy, lineMap } = transpileTsqxWithSourceMap(source, { preamble: true });
+  const asyLines = asy.split('\n');
+  const hDefLine = asyLines.findIndex(line => line.includes('pair H = orthocenter')) + 1;
+  const drawLine = asyLines.findIndex(line => line.includes('draw(A--H, blue)')) + 1;
+  const hDotLine = asyLines.findIndex(line => line.includes('dot("$H$"')) + 1;
+  assert.equal(lineMap.get(hDefLine), 3);
+  assert.equal(lineMap.get(drawLine), 4);
+  assert.equal(lineMap.get(hDotLine), 3);
+  assert.equal(canUseTypescriptBackend(['-p', '-s', '7.5cm']), true);
+  assert.equal(canUseTypescriptBackend(['--unknown-flag']), false);
 });
 
 test('differential tests against pinned Python reference', {skip: !process.env.TSQX_REFERENCE_PYTHON}, () => {

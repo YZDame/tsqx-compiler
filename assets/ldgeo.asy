@@ -4,7 +4,7 @@
 //   ASYMPTOTE_DIR=/path/to/templates/tsqx asy -autoimport ldgeo -u classic -f pdf fig.asy
 // Supported themes: classic (default), print, flexoki, colormath, slides.
 
-import settings;
+access settings;
 
 // ---------------------------------------------------------------------------
 // 1. Semantic pen tokens (valid unparenthesized TSQX pen identifiers)

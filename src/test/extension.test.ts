@@ -37,7 +37,7 @@ suite('Extension Test Suite', () => {
 		assert.strictEqual(config.get('autoCompileOnSave'), true);
 		assert.strictEqual(config.get('autoCompileDelay'), 1000);
 		assert.strictEqual(config.get('compilationTimeout'), 30);
-		assert.strictEqual(config.get('transpilerBackend'), 'python');
+		assert.strictEqual(config.get('transpilerBackend'), 'typescript');
 		assert.deepStrictEqual(config.get('extraTsqxArgs'), ['-p']);
 		assert.strictEqual(config.get('outputDirectory'), '');
 		assert.strictEqual(config.get('pdfConverterPath'), 'pdftocairo');

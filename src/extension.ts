@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as crypto from 'crypto';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
@@ -10,6 +11,7 @@ import {
 	getOutputPaths,
 	isOutputStale,
 	normalizeExtraArgs,
+	runWithConcurrency,
 } from './compiler';
 import { parseTranspilerArgs, transpileTsqx } from './transpiler';
 import { createDiagnosticEntries, createSourceLintDiagnostics } from './diagnostics';
@@ -329,15 +331,57 @@ function getConfiguredOutputDirectory(tsqxFilePath: string): string {
 }
 
 /** Compile a TSQX file and return the result */
-async function compileFile(filePath: string, rerunIfBusy = false, notifyUser = true) {
+async function compileFile(
+	filePath: string,
+	rerunIfBusy = false,
+	notifyUser = true,
+	externalSignal?: AbortSignal
+) {
 	return compileCoordinator.run(
 		filePath,
-		() => performCompile(filePath, notifyUser),
+		coordinatorSignal => {
+			const signal = externalSignal
+				? AbortSignal.any([coordinatorSignal, externalSignal])
+				: coordinatorSignal;
+			return performCompile(filePath, notifyUser, signal);
+		},
 		rerunIfBusy
 	);
 }
 
-async function performCompile(filePath: string, notifyUser: boolean): Promise<CompilationResult | undefined> {
+const WORKSPACE_HASH_CACHE_KEY = 'tsqx.workspaceHashCache';
+
+async function computeFileCompileFingerprint(filePath: string): Promise<string | undefined> {
+	const fileUri = vscode.Uri.file(filePath);
+	const config = getConfig(fileUri);
+	const sourceText = await fs.promises.readFile(filePath, 'utf8').catch(() => undefined);
+	if (sourceText === undefined) {
+		return undefined;
+	}
+	const backend = config.get<'python' | 'typescript'>('transpilerBackend', 'typescript');
+	const extraArgs = normalizeExtraArgs(config.get<unknown>('extraTsqxArgs', ['-p']));
+	const outputDirectory = getConfiguredOutputDirectory(filePath);
+	const theme = normalizeThemeSetting(config.get<string>('theme', 'auto'));
+	const scale = normalizeScaleSetting(config.get<string>('scale', 'default'));
+	const customLdgeo = config.get<string>('customLdgeoPath', '').trim();
+	const hasher = crypto.createHash('sha256');
+	hasher.update(JSON.stringify({
+		sourceText,
+		backend,
+		extraArgs,
+		outputDirectory,
+		theme,
+		scale,
+		customLdgeo,
+	}));
+	return hasher.digest('hex');
+}
+
+async function performCompile(
+	filePath: string,
+	notifyUser: boolean,
+	signal?: AbortSignal
+): Promise<CompilationResult | undefined> {
 	activeCompiles.add(filePath);
 	updateStatusBar('compiling');
 	outputChannel.appendLine(`Compiling: ${filePath}`);
@@ -361,7 +405,7 @@ async function performCompile(filePath: string, notifyUser: boolean): Promise<Co
 		const result = await compileTsqx(filePath, {
 			timeout,
 			tsqxPath,
-			transpilerBackend: config.get<'python' | 'typescript'>('transpilerBackend', 'python'),
+			transpilerBackend: config.get<'python' | 'typescript'>('transpilerBackend', 'typescript'),
 			asyPath,
 			extraArgs,
 			outputDirectory,
@@ -369,7 +413,14 @@ async function performCompile(filePath: string, notifyUser: boolean): Promise<Co
 			scale,
 			ldgeoPath,
 			workspaceRoot,
+			signal,
 		});
+
+		if (result.cancelled) {
+			finalState = 'success';
+			outputChannel.appendLine(`↺ Cancelled superseded compilation: ${filePath}`);
+			return result;
+		}
 
 		const diagnosticEntries = createDiagnosticEntries(filePath, result, sourceText);
 		for (const [targetPath, diagnostics] of diagnosticEntries) {
@@ -438,35 +489,74 @@ async function compileWorkspace(): Promise<void> {
 		return;
 	}
 
+	const hashCache: Record<string, string> = {
+		...(extensionContext.workspaceState.get<Record<string, string>>(WORKSPACE_HASH_CACHE_KEY) ?? {}),
+	};
 	let succeeded = 0;
+	let skipped = 0;
 	let failed = 0;
 	let cancelled = false;
+	const concurrency = Math.max(1, Math.min(os.cpus().length || 2, 4));
+
 	await vscode.window.withProgress({
 		location: vscode.ProgressLocation.Notification,
 		title: 'Compiling TSQX workspace',
 		cancellable: true,
 	}, async (progress, token) => {
-		for (let index = 0; index < files.length; index += 1) {
-			if (token.isCancellationRequested) {
-				cancelled = true;
-				break;
-			}
-			const file = files[index];
-			progress.report({
-				message: vscode.workspace.asRelativePath(file),
-				increment: 100 / files.length,
-			});
-			const result = await compileFile(file.fsPath, false, false);
-			if (result?.success) {
-				succeeded += 1;
-				await refreshOpenPreview(file.fsPath, result.pdfPath);
-			} else {
-				failed += 1;
-			}
+		const workspaceAbort = new AbortController();
+		const cancelSub = token.onCancellationRequested(() => {
+			cancelled = true;
+			workspaceAbort.abort();
+		});
+		try {
+			await runWithConcurrency(
+				files,
+				concurrency,
+				async file => {
+					const filePath = file.fsPath;
+					progress.report({
+						message: vscode.workspace.asRelativePath(file),
+						increment: 100 / files.length,
+					});
+
+					const fingerprint = await computeFileCompileFingerprint(filePath);
+					const { asyPath, pdfPath } = getConfiguredOutputPaths(filePath);
+					const cachedFingerprint = hashCache[filePath];
+					if (
+						fingerprint
+						&& cachedFingerprint === fingerprint
+						&& !(await isOutputStale(filePath, pdfPath))
+						&& !(await isOutputStale(filePath, asyPath))
+					) {
+						skipped += 1;
+						return;
+					}
+
+					const result = await compileFile(filePath, false, false, workspaceAbort.signal);
+					if (result?.cancelled) {
+						return;
+					}
+					if (result?.success) {
+						succeeded += 1;
+						if (fingerprint) {
+							hashCache[filePath] = fingerprint;
+						}
+						await refreshOpenPreview(filePath, result.pdfPath);
+					} else {
+						failed += 1;
+					}
+				},
+				() => token.isCancellationRequested
+			);
+		} finally {
+			cancelSub.dispose();
 		}
 	});
 
-	const summary = `${succeeded} succeeded, ${failed} failed${cancelled ? ', cancelled' : ''}.`;
+	await extensionContext.workspaceState.update(WORKSPACE_HASH_CACHE_KEY, hashCache);
+
+	const skipSuffix = skipped > 0 ? ` (${skipped} up-to-date skipped)` : '';
+	const summary = `${succeeded} succeeded${skipSuffix}, ${failed} failed${cancelled ? ', cancelled' : ''}.`;
 	outputChannel.appendLine(`Workspace compilation: ${summary}`);
 	if (failed > 0) {
 		const choice = await vscode.window.showWarningMessage(`TSQX workspace compilation finished: ${summary}`, 'Show Output');
@@ -683,7 +773,7 @@ async function exportStandaloneAsy(uri?: vscode.Uri): Promise<void> {
 		const result = await compileTsqx(filePath, {
 			timeout,
 			tsqxPath,
-			transpilerBackend: config.get<'python' | 'typescript'>('transpilerBackend', 'python'),
+			transpilerBackend: config.get<'python' | 'typescript'>('transpilerBackend', 'typescript'),
 			asyPath,
 			extraArgs,
 			outputDirectory: tempOutputDir,
@@ -727,7 +817,7 @@ async function diagnoseToolchain(): Promise<void> {
 	outputChannel.appendLine(`Timestamp: ${new Date().toISOString()}`);
 	outputChannel.appendLine('');
 	outputChannel.appendLine('Configuration');
-	outputChannel.appendLine(`- transpilerBackend: ${config.get<string>('transpilerBackend', 'python')}`);
+	outputChannel.appendLine(`- transpilerBackend: ${config.get<string>('transpilerBackend', 'typescript')}`);
 	outputChannel.appendLine(`- tsqxPath: ${tsqxPath}`);
 	outputChannel.appendLine(`- asyPath: ${asyPath}`);
 	outputChannel.appendLine(`- pdfConverterPath: ${pdfConverterPath}`);
@@ -773,7 +863,7 @@ interface ToolCheckResult {
 }
 
 async function checkTranspiler(config: vscode.WorkspaceConfiguration, tsqxPath: string): Promise<ToolCheckResult> {
-	if (config.get<string>('transpilerBackend', 'python') === 'typescript') {
+	if (config.get<string>('transpilerBackend', 'typescript') === 'typescript') {
 		try {
 			transpileTsqx('A = (0,0)', parseTranspilerArgs(normalizeExtraArgs(config.get<unknown>('extraTsqxArgs', ['-p']))));
 			return {

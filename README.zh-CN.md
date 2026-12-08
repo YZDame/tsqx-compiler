@@ -58,7 +58,7 @@
 
 | 工具 | 安装方式 |
 |------|---------|
-| **tsqx**（仅 Python 后端） | `pip install tsqx`（上游发行包）；若需可编辑安装，请先克隆 [vEnhance/tsqx](https://github.com/vEnhance/tsqx)，再在**上游仓库**执行 `pip install -e .` |
+| **tsqx**（可选，仅 Python 后端） | 仅当 `tsqx.transpilerBackend` 设为 `"python"` 时需要：`pip install tsqx`（上游发行包）；若需可编辑安装，请先克隆 [vEnhance/tsqx](https://github.com/vEnhance/tsqx)，再在**上游仓库**执行 `pip install -e .` |
 | **Asymptote** | `brew install asymptote` (macOS) / `apt install asymptote` (Linux) / [Windows 安装程序](https://asymptote.sourceforge.io/) |
 | **Poppler** | `brew install poppler`（macOS）/ `apt install poppler-utils`（Linux）；持久预览和 SVG/PNG 导出需要 |
 | **VS Code** | ≥ 1.109.0 |
@@ -78,7 +78,7 @@
 | TSQX: 诊断工具链 | — | 检查 `tsqx` / `asy` 命令、版本和当前扩展设置 |
 | TSQX: 显示编译器输出 | — | 打开详细编译日志 |
 | TSQX: 运行首次使用设置 | — | 检查工具并设置输出位置和自动编译行为 |
-| TSQX: 编译工作区中的所有文件 | — | 编译工作区内全部 `.tsqx` 文件 |
+| TSQX: 编译工作区中的所有文件 | — | 并发增量编译工作区中已变更的 `.tsqx` 文件（跳过未改动的已缓存产物） |
 | TSQX: 清理生成产物 | — | 确认后删除当前文件生成的 ASY 和 PDF |
 | TSQX: 从模板新建图形 | — | 选择已核对的作图模板并创建具名 `.tsqx` 文件 |
 | TSQX: 切换保存时自动编译 | — | 启用/禁用自动编译 |
@@ -91,8 +91,8 @@
   "tsqx.autoCompileOnSave": true,   // 保存时自动编译（默认：true）
   "tsqx.autoCompileDelay": 1000,    // 保存后自动编译前的延迟（毫秒）
   "tsqx.compilationTimeout": 30,    // 每次编译的最大秒数
-  "tsqx.transpilerBackend": "python", // 实验性选项："typescript"
-  "tsqx.tsqxPath": "tsqx",          // tsqx 可执行文件路径
+  "tsqx.transpilerBackend": "typescript", // 默认内置零依赖 TypeScript 转译器；可选 `"python"`
+  "tsqx.tsqxPath": "tsqx",          // tsqx 可执行文件路径（仅 Python 后端）
   "tsqx.asyPath": "asy",            // Asymptote 可执行文件路径
   "tsqx.pdfConverterPath": "pdftocairo", // 预览/导出使用的 Poppler 转换器
   "tsqx.pngDpi": 144,                // PNG 导出分辨率（72–600 DPI）

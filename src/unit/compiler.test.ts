@@ -7,6 +7,7 @@ import {
   compileTsqx,
   isOutputStale,
   normalizeExtraArgs,
+  runWithConcurrency,
   splitCommandLine,
 } from '../compiler';
 
@@ -260,6 +261,62 @@ test('compileTsqx reports timeouts and removes temporary files', { skip: process
   } finally {
     await fixture.cleanup();
   }
+});
+
+test('compileTsqx aborts running child processes immediately via AbortSignal', { skip: process.platform === 'win32' }, async () => {
+  const fixture = await createFixture();
+  try {
+    await fs.promises.writeFile(fixture.sourcePath, 'A = (0, 0)\nB = (1, 0)\nA--B\n');
+    await fs.promises.writeFile(fixture.pdfPath, 'old pdf');
+    const asy = await createExecutable(fixture.dir, 'hanging-asy', 'setTimeout(() => {}, 5000);');
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 30);
+
+    const startedAt = Date.now();
+    const result = await compileTsqx(fixture.sourcePath, {
+      timeout: 10,
+      transpilerBackend: 'typescript',
+      tsqxPath: 'unused-tsqx',
+      asyPath: asy,
+      extraArgs: ['-p'],
+      signal: controller.signal,
+    });
+    const elapsed = Date.now() - startedAt;
+
+    assert.equal(result.success, false);
+    assert.equal(result.cancelled, true);
+    assert.ok(elapsed < 2000, `Expected fast abort, got ${elapsed}ms`);
+    assert.equal(await fs.promises.readFile(fixture.pdfPath, 'utf8'), 'old pdf');
+    assert.equal((await fs.promises.readdir(fixture.dir)).some(name => name.includes('.tsqx-')), false);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('runWithConcurrency bounds parallelism and stops dispatching on cancel', async () => {
+  let active = 0;
+  let maxActive = 0;
+  const processed: number[] = [];
+  let cancelled = false;
+
+  await runWithConcurrency(
+    [1, 2, 3, 4, 5, 6],
+    2,
+    async item => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      await new Promise(resolve => setTimeout(resolve, 15));
+      processed.push(item);
+      if (item === 2) {
+        cancelled = true;
+      }
+      active -= 1;
+    },
+    () => cancelled
+  );
+
+  assert.equal(maxActive, 2);
+  assert.ok(processed.length >= 2 && processed.length < 6);
 });
 
 async function createFixture() {

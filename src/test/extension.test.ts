@@ -35,9 +35,11 @@ suite('Extension Test Suite', () => {
 		const config = vscode.workspace.getConfiguration('tsqx');
 
 		assert.strictEqual(config.get('autoCompileOnSave'), true);
-		assert.strictEqual(config.get('autoCompileDelay'), 1000);
+		assert.strictEqual(config.get('autoCompileDelay'), 0);
 		assert.strictEqual(config.get('compilationTimeout'), 30);
-		assert.strictEqual(config.get('transpilerBackend'), 'python');
+		assert.strictEqual(config.get('transpilerBackend'), 'auto');
+		assert.strictEqual(config.get('livePreviewOnType'), true);
+		assert.strictEqual(config.get('pdfEngine'), 'asymptote');
 		assert.deepStrictEqual(config.get('extraTsqxArgs'), ['-p']);
 		assert.strictEqual(config.get('outputDirectory'), '');
 		assert.strictEqual(config.get('pdfConverterPath'), 'pdftocairo');
@@ -78,7 +80,7 @@ suite('Extension Test Suite', () => {
 		}
 	});
 
-	test('routes generated Asymptote diagnostics to the ASY file', () => {
+	test('routes generated Asymptote diagnostics to the ASY file and maps sourceLine when available', () => {
 		const tsqxPath = '/tmp/figure.tsqx';
 		const asyPath = '/tmp/figure.asy';
 		const entries = createDiagnosticEntries(tsqxPath, {
@@ -108,6 +110,25 @@ suite('Extension Test Suite', () => {
 		assert.match(sourceDiagnostics?.[0].message ?? '', /generated ASY line 4/);
 		assert.strictEqual(sourceDiagnostics?.[0].range.start.line, 0);
 		assert.strictEqual(sourceDiagnostics?.[0].relatedInformation?.[0].location.range.start.line, 3);
+
+		const mappedEntries = createDiagnosticEntries(tsqxPath, {
+			success: false,
+			asyPath,
+			pdfPath: '/tmp/figure.pdf',
+			errors: ['no matching variable'],
+			warnings: [],
+			durationMs: 10,
+			issues: [{
+				severity: 'error',
+				stage: 'asy',
+				message: 'no matching variable',
+				targetPath: asyPath,
+				line: 25,
+				column: 1,
+				sourceLine: 7,
+			}],
+		});
+		assert.strictEqual(mappedEntries.get(tsqxPath)?.[0].range.start.line, 6);
 	});
 
 	test('does not invent ASY source mappings for TSQX-stage errors', () => {

@@ -359,9 +359,9 @@
         },
         "tsqx.autoCompileDelay": {
           "type": "number",
-          "default": 1000,
+          "default": 0,
           "minimum": 0,
-          "description": "Delay in milliseconds before auto-compiling after save"
+          "description": "Delay in milliseconds before auto-compiling after save (0 compiles immediately on save)"
         },
         "tsqx.compilationTimeout": {
           "type": "number",
@@ -373,11 +373,12 @@
         "tsqx.transpilerBackend": {
           "type": "string",
           "enum": [
-            "python",
-            "typescript"
+            "auto",
+            "typescript",
+            "python"
           ],
-          "default": "python",
-          "description": "Select the upstream Python CLI or experimental built-in TSQX v1.0.0-compatible TypeScript transpiler. Asymptote is still required."
+          "default": "auto",
+          "description": "Transpiler backend: 'auto' uses the fast built-in TypeScript transpiler for standard flags and falls back to Python CLI for custom arguments."
         },
         "tsqx.tsqxPath": {
           "type": "string",
@@ -448,6 +449,20 @@
           "type": "string",
           "default": "",
           "description": "Optional path to a custom ldgeo.asy theme/helper file. Empty uses the bundled ldgeo.asy."
+        },
+        "tsqx.livePreviewOnType": {
+          "type": "boolean",
+          "default": true,
+          "description": "Render instant live vector previews and check geometric invariant assertions (`check_*`) while typing for pure TSQX diagrams."
+        },
+        "tsqx.pdfEngine": {
+          "type": "string",
+          "enum": [
+            "asymptote",
+            "fast"
+          ],
+          "default": "asymptote",
+          "markdownDescription": "Engine used to generate formal `.pdf` files: `asymptote` (default) compiles with the persistent warm Asymptote + LaTeX backend (with semantic caching), while `fast` emits PDF 1.4 directly in-process (<1 ms) for pure TSQX diagrams and falls back to Asymptote for raw `!` commands."
         }
       }
     }

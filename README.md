@@ -88,25 +88,27 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
 
 ```jsonc
 {
-  "tsqx.autoCompileOnSave": true,   // auto-compile on save (default: true)
-  "tsqx.autoCompileDelay": 1000,    // delay in ms before auto-compile after save
-  "tsqx.compilationTimeout": 30,    // max seconds per compilation
-  "tsqx.transpilerBackend": "python", // experimental alternative: "typescript"
-  "tsqx.tsqxPath": "tsqx",          // path to tsqx executable
-  "tsqx.asyPath": "asy",            // path to Asymptote executable
-  "tsqx.pdfConverterPath": "pdftocairo", // Poppler converter used by preview/export
-  "tsqx.pngDpi": 144,                // PNG export resolution (72–600 DPI)
-  "tsqx.outputDirectory": "",       // empty: beside source; e.g. ".tsqx-build"
-  "tsqx.extraTsqxArgs": ["-p"],     // extra CLI args; each argument is a separate array item
-  "tsqx.theme": "auto",             // semantic theme: auto / classic / print / flexoki / colormath / slides / none
-  "tsqx.scale": "default",          // physical width preset: default / compact (5.5cm) / standard (7.5cm) / wide (11.5cm)
-  "tsqx.customLdgeoPath": ""        // optional path to a custom ldgeo.asy (empty uses bundled library)
+  "tsqx.autoCompileOnSave": true,      // auto-compile on save (default: true)
+  "tsqx.autoCompileDelay": 0,          // delay in ms before auto-compile after save (0 = immediate)
+  "tsqx.compilationTimeout": 30,       // max seconds per compilation
+  "tsqx.transpilerBackend": "auto",    // "auto" (built-in TS, fallback Python) / "typescript" / "python"
+  "tsqx.livePreviewOnType": true,      // 60 FPS instant vector preview & live `check_*` assertions while typing
+  "tsqx.pdfEngine": "asymptote",       // formal PDF engine: "asymptote" (warm worker + cache) / "fast" (direct PDF 1.4)
+  "tsqx.tsqxPath": "tsqx",             // path to tsqx executable (when using Python backend)
+  "tsqx.asyPath": "asy",               // path to Asymptote executable
+  "tsqx.pdfConverterPath": "pdftocairo", // Poppler converter used by Asymptote preview/export and TeX glyph cache
+  "tsqx.pngDpi": 144,                  // PNG export resolution (72–600 DPI)
+  "tsqx.outputDirectory": "",          // empty: beside source; e.g. ".tsqx-build"
+  "tsqx.extraTsqxArgs": ["-p"],        // extra CLI args; each argument is a separate array item
+  "tsqx.theme": "auto",                // semantic theme: auto / classic / print / flexoki / colormath / slides / none
+  "tsqx.scale": "default",             // physical width preset: default / compact (5.5cm) / standard (7.5cm) / wide (11.5cm)
+  "tsqx.customLdgeoPath": ""           // optional path to a custom ldgeo.asy (empty uses bundled library)
 }
 ```
 
 For example, use `["-p", "-s", "200"]` to pass a size. Legacy string values remain supported. Commands are executed directly without a shell.
 
-Set `tsqx.transpilerBackend` to `typescript` to try the built-in TSQX v1.0.0 transpiler without installing Python. It accepts `-p`/`--pre`, `-b`/`--soft-label`, `-t`/`--terse`, and `-s`/`--size`, including compact arguments such as `-pts5cm`. The default `python` backend continues to accept custom CLI arguments. Both backends require Asymptote for PDF output and Poppler for preview and image export. See [third-party notices](THIRD_PARTY_NOTICES.md) for attribution.
+With `"tsqx.transpilerBackend": "auto"` (default), the extension uses the built-in in-process TSQX v1.0.0 TypeScript transpiler for standard arguments (`-p`/`--pre`, `-b`/`--soft-label`, `-t`/`--terse`, `-s`/`--size`, including compact forms like `-pts5cm`) with zero Python startup overhead, and falls back automatically to the Python CLI whenever custom arguments are passed. See [third-party notices](THIRD_PARTY_NOTICES.md) for attribution.
 
 With `"tsqx.theme": "auto"`, the extension first checks ancestor `.tsqxrc.json` (`theme`) and `project.yaml` (`tsqx_theme`) files; otherwise it activates `classic` automatically whenever semantic tokens (`given`, `aux`, `key`, `fill1`, ...) or `ldgeo.asy` helpers (`otherPt`, `check_perp`, ...) appear in the `.tsqx` source (keeping `.tsqx` files zero-boilerplate).
 
@@ -120,19 +122,19 @@ When the first TSQX editor opens, the extension offers to run setup. It checks t
 
 Builtin function completion and hover help include links to the [TSQX syntax reference](https://github.com/YZDame/tsqx-book/blob/main/docs/syntax-reference.md) and [theme guide](https://github.com/YZDame/tsqx-book/blob/main/docs/theme-guide.md).
 
-Completion includes documented TSQX and `ldgeo.asy` geometry functions, points already defined in the current document, semantic theme tokens (`given`, `aux`, `key`, `circ`, `fill1`, ...), colors, and pen styles. Hover shows function signatures, semantic role descriptions, or the nearest preceding point definition. The editor also reports live lint warnings for common TSQX parser traps (missing `/` before stroke styles, parenthesized pen calls after `/`, spaced infix minus, and parenthesized expressions joined directly with `--`).
+Completion includes documented TSQX and `ldgeo.asy` geometry functions, points already defined in the current document, semantic theme tokens (`given`, `aux`, `key`, `circ`, `fill1`, ...), colors, and pen styles. Hover shows function signatures, semantic role descriptions, or the nearest preceding point definition. The editor also reports live lint warnings for common TSQX parser traps (missing `/` before stroke styles, parenthesized pen calls after `/`, spaced infix minus, and parenthesized expressions joined directly with `--`), and evaluates `ldgeo.asy` geometric invariant assertions (`check_perp`, `check_parallel`, `check_collinear`, `check_cyclic`, `check_on_circle`, `check_equal_dist`) live as you type.
 
 The `tsqx-line` and `tsqx-path-intersections` snippets work with upstream TSQX 1.0.0 and the newer Python compiler. If an older diagram uses `Line A B` and the Python compiler reports it missing, use `line A B` for drawing. For a finite path to use with `IP` or `OP`, insert `tsqx-line` and use the resulting endpoint path.
 
 ## Diagnostics and Failed Previews
 
-When Asymptote reports an error, the Problems panel records its exact location in the **generated `.asy`** file and also shows a summary at the start of the original `.tsqx` file, with related information linking to the generated location. This is **not** an exact ASY-to-TSQX line source map. Open **TSQX: Open Generated ASY** to inspect it.
+When Asymptote reports an error, the built-in transpiler maps generated `.asy` lines back to exact `.tsqx` source lines in the Problems panel while preserving navigable links to the exact generated `.asy` location. When using the Python CLI backend, the summary is placed at the start of `.tsqx` with a link to the generated `.asy` line.
 
 If compilation fails while a live preview is open, the extension keeps the last successful drawing visible and displays a warning that it is **not the latest source output**. A successful recompilation refreshes the drawing and clears the warning.
 
-## Preview and Export
+## Preview, Caching, and Export
 
-The persistent preview converts the current PDF to SVG in the extension's private cache and displays it in a dedicated Webview. Saving recompiles and refreshes the same panel while preserving its zoom and scroll state. If `pdftocairo` is unavailable, the command falls back to VS Code's PDF viewer. Use **Open Generated PDF** whenever you want to inspect the formal PDF directly.
+For pure TSQX + `ldgeo` diagrams, the persistent Webview renders an instant inline vector preview (< 2 ms) powered by the built-in 2D geometry engine and a persistent Computer Modern TeX glyph outline cache — supporting live-as-you-type updates and click-to-source line navigation while preserving zoom and scroll state. Formal `.pdf` builds use a comment-insensitive content-addressed artifact cache (Tier 0) and a persistent warm Asymptote worker / parallel workspace batch pool (Tier 2), with an optional `"tsqx.pdfEngine": "fast"` mode for sub-millisecond direct PDF 1.4 output. Figures using arbitrary raw `!` Asymptote commands fall back transparently to Asymptote + Poppler preview. Use **Open Generated PDF** whenever you want to inspect the formal PDF directly.
 
 ## Development
 

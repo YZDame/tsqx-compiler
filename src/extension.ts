@@ -27,6 +27,7 @@ import {
 	DEFAULT_LDGEO_PATH,
 	normalizeScaleSetting,
 	normalizeThemeSetting,
+	resolveEffectiveTheme,
 	TsqxThemeSetting,
 } from './themes';
 
@@ -361,9 +362,19 @@ async function computeFileCompileFingerprint(filePath: string): Promise<string |
 	const backend = config.get<'python' | 'typescript'>('transpilerBackend', 'typescript');
 	const extraArgs = normalizeExtraArgs(config.get<unknown>('extraTsqxArgs', ['-p']));
 	const outputDirectory = getConfiguredOutputDirectory(filePath);
-	const theme = normalizeThemeSetting(config.get<string>('theme', 'auto'));
+	const theme = resolveEffectiveTheme(
+		normalizeThemeSetting(config.get<string>('theme', 'auto')),
+		sourceText,
+		filePath,
+		vscode.workspace.getWorkspaceFolder(fileUri)?.uri.fsPath
+	);
 	const scale = normalizeScaleSetting(config.get<string>('scale', 'default'));
 	const customLdgeo = config.get<string>('customLdgeoPath', '').trim();
+	const ldgeoPath = customLdgeo || DEFAULT_LDGEO_PATH;
+	const ldgeo = theme === 'none' ? undefined : await fs.promises.readFile(ldgeoPath).catch(() => undefined);
+	if (theme !== 'none' && !ldgeo) {
+		return undefined;
+	}
 	const hasher = crypto.createHash('sha256');
 	hasher.update(JSON.stringify({
 		sourceText,
@@ -372,8 +383,11 @@ async function computeFileCompileFingerprint(filePath: string): Promise<string |
 		outputDirectory,
 		theme,
 		scale,
-		customLdgeo,
+		ldgeoPath,
 	}));
+	if (ldgeo) {
+		hasher.update(ldgeo);
+	}
 	return hasher.digest('hex');
 }
 

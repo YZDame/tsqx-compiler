@@ -12,7 +12,10 @@ test('coalesces busy requests and performs one requested trailing rerun', async 
   };
 
   const first = coordinator.run('/a.tsqx', task);
-  const second = coordinator.run('/a.tsqx', task, true);
+  await delay(1);
+  const second = coordinator.run('/a.tsqx', async () => {
+    assert.fail('Only the latest trailing request should run');
+  }, true);
   const third = coordinator.run('/a.tsqx', task, true);
 
   assert.equal(first, second);
@@ -43,26 +46,24 @@ test('allows different files to compile in parallel', async () => {
 test('aborts in-flight task immediately when rerunIfBusy is requested', async () => {
   const coordinator = new CompileCoordinator<string>();
   const abortedSignals: boolean[] = [];
-  let attempt = 0;
-
+  const workspace = new AbortController();
   const first = coordinator.run('/preempt.tsqx', async signal => {
-    attempt += 1;
-    const myAttempt = attempt;
-    if (myAttempt === 1) {
-      await new Promise<void>(resolve => {
-        signal.addEventListener('abort', () => {
-          abortedSignals.push(true);
-          resolve();
-        }, { once: true });
-      });
-      return 'stale';
-    }
-    abortedSignals.push(signal.aborted);
-    return 'fresh';
+    const combinedSignal = AbortSignal.any([workspace.signal, signal]);
+    await new Promise<void>(resolve => {
+      combinedSignal.addEventListener('abort', () => {
+        abortedSignals.push(true);
+        resolve();
+      }, { once: true });
+    });
+    return 'stale';
   });
 
   await delay(5);
-  const second = coordinator.run('/preempt.tsqx', async () => 'ignored', true);
+  const second = coordinator.run('/preempt.tsqx', async signal => {
+    abortedSignals.push(signal.aborted);
+    return 'fresh';
+  }, true);
+  workspace.abort();
   assert.equal(first, second);
   assert.equal(await first, 'fresh');
   assert.deepEqual(abortedSignals, [true, false]);

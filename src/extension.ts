@@ -21,10 +21,12 @@ import { registerLanguageFeatures } from './languageFeatures';
 import { openFigureTemplate } from './templates';
 import { convertPdf, ExportFormat } from './pdfConverter';
 import { PreviewManager } from './previewManager';
+import { InstantPreviewResult, renderInstantPreview } from './livePreviewEngine';
 import {
 	DEFAULT_LDGEO_PATH,
 	normalizeScaleSetting,
 	normalizeThemeSetting,
+	resolveEffectiveTheme,
 	TsqxThemeSetting,
 } from './themes';
 
@@ -34,6 +36,7 @@ let diagnosticCollection: vscode.DiagnosticCollection;
 let statusBarItem: vscode.StatusBarItem;
 let outputChannel: vscode.OutputChannel;
 const compileDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const instantPreviewDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const compileCoordinator = new CompileCoordinator<CompilationResult | undefined>();
 const activeCompiles = new Set<string>();
 let statusResetTimer: ReturnType<typeof setTimeout> | undefined;
@@ -101,12 +104,42 @@ export function activate(context: vscode.ExtensionContext) {
 		})
 	);
 
-	// Preview: open PDF beside editor (compile first if PDF doesn't exist)
+	// Preview: open instant SVG preview beside editor immediately when supported,
+	// then upgrade to exact Asymptote SVG in background (or compile synchronously on fallback)
 	context.subscriptions.push(
 		vscode.commands.registerCommand('tsqx.preview', async (uri?: vscode.Uri) => {
 			const filePath = resolveFilePath(uri);
 			if (!filePath) { return; }
 			const pdfPath = getPdfPath(filePath);
+			const config = getConfig(vscode.Uri.file(filePath));
+			const instantEnabled = config.get<boolean>('instantLivePreview', true);
+			const openDoc = vscode.workspace.textDocuments.find((doc) => doc.uri.fsPath === filePath);
+
+			if (instantEnabled) {
+				try {
+					const source = openDoc ? openDoc.getText() : await fs.promises.readFile(filePath, 'utf8');
+					const preview = computeInstantPreview(filePath, source);
+					if (preview.supported) {
+						previewManager.showInstant(filePath, preview, path.dirname(getPreviewSvgPath(filePath)));
+						if (!openDoc?.isDirty) {
+							if (await isOutputStale(filePath, pdfPath)) {
+								void compileFile(filePath, false, false).then((result) => {
+									if (result && result.success) {
+										return refreshOpenPreview(filePath, result.pdfPath);
+									}
+									return undefined;
+								});
+							} else {
+								void showLivePreview(filePath, pdfPath, true);
+							}
+						}
+						return;
+					}
+				} catch {
+					// Fall back to standard Asymptote compilation preview.
+				}
+			}
+
 			if (await isOutputStale(filePath, pdfPath)) {
 				// Missing or stale PDF — compile first
 				const result = await compileFile(filePath);
@@ -235,7 +268,10 @@ export function activate(context: vscode.ExtensionContext) {
 	};
 	context.subscriptions.push(
 		vscode.workspace.onDidOpenTextDocument(refreshSourceLint),
-		vscode.workspace.onDidChangeTextDocument(event => refreshSourceLint(event.document))
+		vscode.workspace.onDidChangeTextDocument((event) => {
+			refreshSourceLint(event.document);
+			scheduleInstantPreview(event.document);
+		})
 	);
 	for (const doc of vscode.workspace.textDocuments) {
 		refreshSourceLint(doc);
@@ -270,6 +306,11 @@ export function activate(context: vscode.ExtensionContext) {
 			if (e.affectsConfiguration('tsqx')) {
 				updateStatusBar();
 				settingsView.refresh();
+				for (const doc of vscode.workspace.textDocuments) {
+					if (isTsqxFile(doc) && previewManager.isOpen(doc.uri.fsPath)) {
+						scheduleInstantPreview(doc, 0);
+					}
+				}
 			}
 		})
 	);
@@ -1051,11 +1092,49 @@ function updateStatusBarVisibility(editor?: vscode.TextEditor): void {
 	}
 }
 
+function computeInstantPreview(filePath: string, source: string): InstantPreviewResult {
+	const fileUri = vscode.Uri.file(filePath);
+	const config = getConfig(fileUri);
+	const themeSetting = normalizeThemeSetting(config.get<string>('theme', 'auto'));
+	const workspaceRoot = vscode.workspace.getWorkspaceFolder(fileUri)?.uri.fsPath;
+	const theme = resolveEffectiveTheme(themeSetting, source, filePath, workspaceRoot);
+	const extraArgs = normalizeExtraArgs(config.get<unknown>('extraTsqxArgs', ['-p']));
+	const parsedArgs = parseTranspilerArgs(extraArgs);
+	return renderInstantPreview(source, {
+		theme,
+		softLabel: Boolean(parsedArgs.softLabel),
+	});
+}
+
+function scheduleInstantPreview(doc: vscode.TextDocument, delayMs = 40): void {
+	if (!isTsqxFile(doc)) { return; }
+	const filePath = doc.uri.fsPath;
+	if (!previewManager.isOpen(filePath)) { return; }
+	if (!getConfig(doc.uri).get<boolean>('instantLivePreview', true)) { return; }
+
+	const existing = instantPreviewDebounceTimers.get(filePath);
+	if (existing) {
+		clearTimeout(existing);
+	}
+	const timer = setTimeout(() => {
+		instantPreviewDebounceTimers.delete(filePath);
+		const currentDoc = vscode.workspace.textDocuments.find((d) => d.uri.fsPath === filePath) ?? doc;
+		if (!previewManager.isOpen(filePath)) { return; }
+		const preview = computeInstantPreview(filePath, currentDoc.getText());
+		previewManager.refreshInstant(filePath, preview);
+	}, delayMs);
+	instantPreviewDebounceTimers.set(filePath, timer);
+}
+
 export function deactivate() {
 	for (const timer of compileDebounceTimers.values()) {
 		clearTimeout(timer);
 	}
 	compileDebounceTimers.clear();
+	for (const timer of instantPreviewDebounceTimers.values()) {
+		clearTimeout(timer);
+	}
+	instantPreviewDebounceTimers.clear();
 	if (statusResetTimer) {
 		clearTimeout(statusResetTimer);
 	}

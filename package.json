@@ -448,6 +448,11 @@
           "type": "string",
           "default": "",
           "description": "Optional path to a custom ldgeo.asy theme/helper file. Empty uses the bundled ldgeo.asy."
+        },
+        "tsqx.instantLivePreview": {
+          "type": "boolean",
+          "default": true,
+          "description": "Render an instant sub-10ms live SVG preview and check_* invariant diagnostics while typing declarative TSQX geometry, automatically upgrading to exact Asymptote SVG once compiled."
         }
       }
     }

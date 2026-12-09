@@ -208,4 +208,84 @@ suite('Extension Test Suite', () => {
 			await fs.promises.rm(directory, { recursive: true, force: true });
 		}
 	});
+	test('keeps a newer editor revision visible when background compilation finishes', async function () {
+		if (process.platform === 'win32') { this.skip(); }
+		this.timeout(15_000);
+		const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'tsqx-preview-version-'));
+		const uri = vscode.Uri.file(path.join(directory, 'revision.tsqx'));
+		const asy = path.join(directory, 'asy.mjs');
+		const converter = path.join(directory, 'converter.mjs');
+		const compiling = path.join(directory, 'compiling');
+		const release = path.join(directory, 'release');
+		const converted = path.join(directory, 'converted');
+		const config = vscode.workspace.getConfiguration('tsqx', uri);
+		const settings = {
+			transpilerBackend: 'typescript',
+			asyPath: asy,
+			pdfConverterPath: converter,
+			autoCompileDelay: 0,
+		};
+		const keys = Object.keys(settings);
+		const previous = keys.map(key => config.inspect(key)?.globalValue);
+		const target = vscode.ConfigurationTarget.Global;
+
+		async function waitFor(filePath: string): Promise<void> {
+			for (let i = 0; i < 200; i += 1) {
+				if (fs.existsSync(filePath)) { return; }
+				await new Promise(resolve => setTimeout(resolve, 25));
+			}
+			assert.fail(`Timed out waiting for ${filePath}`);
+		}
+
+		try {
+			await fs.promises.writeFile(uri.fsPath, '~triangle A B C\nA--B\n');
+			await fs.promises.writeFile(asy, `#!/usr/bin/env node
+import fs from 'node:fs';
+import { setTimeout } from 'node:timers/promises';
+const output = process.argv.indexOf('-o');
+if (output < 0) process.exit(0);
+fs.writeFileSync(${JSON.stringify(compiling)}, '');
+while (!fs.existsSync(${JSON.stringify(release)})) await setTimeout(20);
+fs.writeFileSync(process.argv[output + 1] + '.pdf', '%PDF-test');
+`, { mode: 0o755 });
+			await fs.promises.writeFile(converter, `#!/usr/bin/env node
+import fs from 'node:fs';
+fs.writeFileSync(process.argv[4], '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>');
+fs.writeFileSync(${JSON.stringify(converted)}, '');
+`, { mode: 0o755 });
+			for (const [key, value] of Object.entries(settings)) {
+				await config.update(key, value, target);
+			}
+			await vscode.extensions.getExtension('LYDT.tsqx-compiler')?.activate();
+			const document = await vscode.workspace.openTextDocument(uri);
+			await vscode.window.showTextDocument(document);
+			await vscode.commands.executeCommand('tsqx.preview', uri);
+			await waitFor(compiling);
+
+			const edit = new vscode.WorkspaceEdit();
+			edit.insert(uri, new vscode.Position(2, 0), 'B--C\n');
+			assert.ok(await vscode.workspace.applyEdit(edit));
+			assert.ok(document.isDirty);
+
+			const completion = vscode.commands.executeCommand('tsqx.compile', uri);
+			await fs.promises.writeFile(release, '');
+			await completion;
+			assert.equal(fs.existsSync(converted), false, 'Old PDF must not reach the preview converter');
+
+			assert.ok(await document.save());
+			await waitFor(converted);
+		} finally {
+			await fs.promises.writeFile(release, '');
+			for (const [index, key] of keys.entries()) {
+				await config.update(key, previous[index], target);
+			}
+			const tabs = vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab =>
+				(tab.input instanceof vscode.TabInputText && tab.input.uri.toString() === uri.toString()) ||
+				tab.label === 'TSQX Preview: revision.tsqx'
+			);
+			if (tabs.length) { await vscode.window.tabGroups.close(tabs); }
+			await fs.promises.rm(directory, { recursive: true, force: true });
+		}
+	});
+
 });

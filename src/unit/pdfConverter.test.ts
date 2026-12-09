@@ -32,6 +32,13 @@ if (args[0] === '-svg') {
 
     assert.equal(await fs.promises.readFile(svgPath, 'utf8'), '<svg>converted</svg>');
     assert.equal(await fs.promises.readFile(pngPath, 'utf8'), 'PNG converted');
+    await fs.promises.writeFile(svgPath, '<svg>latest</svg>');
+    await convertPdf(pdfPath, svgPath, 'svg', {
+      command: converter,
+      timeoutMs: 10_000,
+      shouldPublish: () => false,
+    });
+    assert.equal(await fs.promises.readFile(svgPath, 'utf8'), '<svg>latest</svg>');
     assert.equal((await fs.promises.readdir(directory)).some(name => name.includes('.export-')), false);
   } finally {
     await fs.promises.rm(directory, { recursive: true, force: true });

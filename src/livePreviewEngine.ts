@@ -834,7 +834,9 @@ export function renderInstantPreview(
         throw new UnsupportedConstructError('Path join requires points');
       }
       while (peek()?.kind === 'op' && (peek()!.v === '--' || peek()!.v === '..')) {
-        consume();
+        if (consume().v === '..') {
+          throw new UnsupportedConstructError('Smooth paths require Asymptote');
+        }
         const rhs = parseAdd();
         if (rhs === '__CYCLE__') {
           closed = true;

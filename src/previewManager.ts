@@ -49,6 +49,10 @@ export class PreviewManager implements vscode.Disposable {
     }
   }
 
+  invalidateExact(sourcePath: string): void {
+    void this.panels.get(sourcePath)?.webview.postMessage({ type: 'invalidateExact' });
+  }
+
   showError(sourcePath: string, message: string): void {
     void this.panels.get(sourcePath)?.webview.postMessage({ type: 'error', message });
   }
@@ -156,7 +160,8 @@ function previewHtml(webview: vscode.Webview, svgPath?: string): string {
   <script nonce="${nonce}">
     const vscode = acquireVsCodeApi();
     const viewport = document.getElementById('viewport');
-    const image = document.getElementById('figure');
+    let image = document.getElementById('figure');
+    let exactRequest = 0;
     const instantHost = document.getElementById('instantHost');
     const modeBadge = document.getElementById('modeBadge');
     const checksBadge = document.getElementById('checksBadge');
@@ -186,7 +191,7 @@ function previewHtml(webview: vscode.Webview, svgPath?: string): string {
     document.getElementById('actual').addEventListener('click', () => setZoom(1));
     document.getElementById('fit').addEventListener('click', () => setZoom(1));
     viewport.addEventListener('scroll', persist, { passive: true });
-    image.addEventListener('load', () => {
+    function showExact() {
       error.style.display = 'none';
       instantHost.style.display = 'none';
       image.style.display = 'inline-block';
@@ -197,7 +202,17 @@ function previewHtml(webview: vscode.Webview, svgPath?: string): string {
         viewport.scrollLeft = pendingScroll.left;
         viewport.scrollTop = pendingScroll.top;
       });
-    });
+    }
+    if (image.getAttribute('src')) {
+      const request = exactRequest;
+      if (image.complete && image.naturalWidth) {
+        showExact();
+      } else {
+        image.addEventListener('load', () => {
+          if (request === exactRequest) { showExact(); }
+        }, { once: true });
+      }
+    }
 
     function renderChecks(checks) {
       if (!Array.isArray(checks) || checks.length === 0) {
@@ -222,7 +237,23 @@ function previewHtml(webview: vscode.Webview, svgPath?: string): string {
     window.addEventListener('message', event => {
       if (event.data.type === 'update') {
         pendingScroll = { left: viewport.scrollLeft, top: viewport.scrollTop };
-        image.src = event.data.uri;
+        const request = ++exactRequest;
+        const nextImage = new Image();
+        nextImage.id = image.id;
+        nextImage.alt = image.alt;
+        nextImage.addEventListener('load', () => {
+          if (request !== exactRequest) { return; }
+          image.replaceWith(nextImage);
+          image = nextImage;
+          showExact();
+        }, { once: true });
+        nextImage.src = event.data.uri;
+      } else if (event.data.type === 'invalidateExact') {
+        exactRequest += 1;
+        if (modeBadge.textContent === 'Exact Asymptote') {
+          modeBadge.textContent = 'Previous Asymptote preview';
+          modeBadge.className = 'badge';
+        }
       } else if (event.data.type === 'instant') {
         renderChecks(event.data.checks);
         if (event.data.supported && event.data.svg) {
@@ -243,6 +274,11 @@ function previewHtml(webview: vscode.Webview, svgPath?: string): string {
               viewport.scrollTop = pendingScroll.top;
             });
           }
+        } else {
+          instantHost.style.display = 'none';
+          modeBadge.textContent = image.naturalWidth ? 'Previous Asymptote preview' : 'Waiting for Asymptote';
+          modeBadge.className = 'badge';
+          if (image.naturalWidth) { image.style.display = 'inline-block'; }
         }
       } else if (event.data.type === 'error') {
         error.textContent = event.data.message;

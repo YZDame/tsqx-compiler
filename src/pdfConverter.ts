@@ -8,6 +8,7 @@ export interface PdfConversionOptions {
   command: string;
   timeoutMs: number;
   pngDpi?: number;
+  shouldPublish?: () => boolean;
 }
 
 export async function convertPdf(
@@ -43,7 +44,9 @@ export async function convertPdf(
       });
     }
     await ensureNonEmptyFile(tempDestination);
-    await replaceFile(tempDestination, destinationPath);
+    if (!options.shouldPublish || options.shouldPublish()) {
+      await replaceFile(tempDestination, destinationPath);
+    }
   } finally {
     await fs.promises.rm(tempDirectory, { recursive: true, force: true });
   }

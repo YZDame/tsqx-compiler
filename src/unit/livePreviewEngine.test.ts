@@ -26,6 +26,17 @@ test('all built-in FIGURE_TEMPLATES render instantaneously with valid SVG', () =
   }
 });
 
+test('defers smooth paths and their derived geometry to Asymptote', () => {
+  const points = '~triangle A B C\n';
+  for (const expression of ['A..B..C', 'A--B..C', 'M = midpoint A..B..C']) {
+    const result = renderInstantPreview(points + expression);
+    assert.equal(result.supported, false);
+    assert.match(result.reason ?? '', /Smooth paths require Asymptote/);
+    assert.equal(result.svg, undefined);
+  }
+  assert.equal(renderInstantPreview(points + 'A--B--C').supported, true);
+});
+
 test('nine-point, radical axis, tangents, harmonic, and angle/tick marks resolve accurately', () => {
   const ninePointSource = [
     '~triangle A B C',

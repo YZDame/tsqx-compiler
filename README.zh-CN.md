@@ -134,7 +134,7 @@
 
 ## 预览、缓存与导出
 
-对于纯 TSQX + `ldgeo` 图形，持久 Webview 预览默认由内置 2D 几何引擎与持久化 Computer Modern TeX 字形轮廓缓存直接驱动（< 2 ms 内存直推内联 SVG），支持键入即预览、点击图形跳转源码行，并保持缩放与滚动位置。正式 `.pdf` 编译结合语义级内容寻址缓存（Tier 0）与常驻温热 Asymptote 工作进程 / 多核并行工作区批处理（Tier 2），亦可通过 `"tsqx.pdfEngine": "fast"` 开启亚毫秒直出 PDF 1.4。含任意 `!` 原生 Asymptote 语句的图形会自动无感回退至 Asymptote + Poppler 预览。需要直接检查正式 PDF 时，可使用 **TSQX: 打开生成的 PDF**。
+对于纯 TSQX + `ldgeo` 图形，持久 Webview 预览默认由内置 2D 几何引擎与持久化 Computer Modern TeX 字形轮廓缓存直接驱动（< 2 ms 内存直推内联 SVG），支持键入即预览、点击图形跳转源码行，并保持缩放与滚动位置。正式 `.pdf` 编译结合语义级内容寻址缓存（Tier 0）与常驻温热 Asymptote 工作进程 / 多核并行工作区批处理（Tier 2），亦可通过 `"tsqx.pdfEngine": "fast"` 开启亚毫秒直出 PDF 1.4。平滑路径（`..`）和内置引擎无法处理的原生 Asymptote 语句交由 Asymptote + Poppler 预览。含 `!` 语句或启用自定义 `ldgeo.asy` 的图形跳过产物缓存和 Asymptote 进程池，从源文件目录解析依赖。需要直接检查正式 PDF 时，可使用 **TSQX: 打开生成的 PDF**。
 
 ## 开发
 

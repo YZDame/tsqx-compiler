@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { TsqxThemePreset } from './themes';
 
-export const ARTIFACT_CACHE_VERSION = 'v1';
+export const ARTIFACT_CACHE_VERSION = 'v2';
 const DEFAULT_MAX_BYTES = 100 * 1024 * 1024; // 100 MiB
 
 export interface ArtifactCacheKeyInput {

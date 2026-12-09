@@ -98,6 +98,10 @@ export class PreviewManager implements vscode.Disposable {
   }
 
   private postFileUpdate(panel: vscode.WebviewPanel, svgPath: string, badge: string): void {
+    panel.webview.options = {
+      ...panel.webview.options,
+      localResourceRoots: [vscode.Uri.file(path.dirname(svgPath))],
+    };
     const uri = panel.webview.asWebviewUri(vscode.Uri.file(svgPath));
     void panel.webview.postMessage({
       type: 'updateFile',

@@ -656,7 +656,7 @@ async function compileWorkspace(): Promise<void> {
 				useThemeCache: true,
 			});
 
-			if (!transpiled.success || !transpiled.asySource) {
+			if (!transpiled.success || !transpiled.asySource || transpiled.needsSourceDirectory) {
 				fallbackFiles.push(file);
 				continue;
 			}

@@ -212,6 +212,30 @@ suite('Extension Test Suite', () => {
 		assert.strictEqual(definitions[0]?.range.start.line, 0);
 	});
 
+	test('loads file-backed SVG updates into an inline preview panel', async () => {
+		const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'tsqx-preview-fallback-'));
+		const sourcePath = path.join(directory, 'figure.tsqx');
+		const svgPath = path.join(directory, 'figure.svg');
+		const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>';
+		const manager = new PreviewManager();
+		try {
+			await fs.promises.writeFile(svgPath, svg);
+			manager.showInlineSvg(sourcePath, svg);
+			const panel = manager['panels'].get(sourcePath);
+			assert.ok(panel);
+			assert.strictEqual(panel.webview.options.localResourceRoots?.length, 0);
+			manager.refresh(sourcePath, svgPath);
+			assert.strictEqual(manager['panels'].get(sourcePath), panel);
+			assert.deepStrictEqual(
+				panel.webview.options.localResourceRoots?.map(uri => uri.fsPath),
+				[directory]
+			);
+		} finally {
+			manager.dispose();
+			await fs.promises.rm(directory, { recursive: true, force: true });
+		}
+	});
+
 	test('keeps one persistent preview panel per TSQX source', async () => {
 		const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'tsqx-preview-test-'));
 		const svgPath = path.join(directory, 'figure.svg');

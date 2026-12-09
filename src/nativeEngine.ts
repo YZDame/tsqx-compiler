@@ -20,7 +20,6 @@ export interface PolyPath {
   readonly kind: 'poly';
   readonly points: readonly Pair2D[];
   readonly closed: boolean;
-  readonly smooth?: boolean;
 }
 
 export interface CirclePath {
@@ -495,7 +494,6 @@ function applyTransformToPath(m: Affine2D, pathVal: PathValue): PathValue {
         kind: 'poly',
         points: prim.points.map(p => applyAffine(m, p)),
         closed: prim.closed,
-        smooth: prim.smooth,
       };
     }),
   };
@@ -640,19 +638,13 @@ function lexAsyExpr(input: string): LexToken[] {
       break;
     }
     if (ch === '"') {
-      let j = i + 1;
-      let val = '';
-      while (j < n && input[j] !== '"') {
-        if (input[j] === '\\' && j + 1 < n) {
-          val += input[j + 1];
-          j += 2;
-        } else {
-          val += input[j];
-          j += 1;
-        }
+      // Asymptote double-quoted strings preserve TeX backslashes verbatim.
+      const end = input.indexOf('"', i + 1);
+      if (end === -1) {
+        throw new UnsupportedConstructError('Unterminated string');
       }
-      tokens.push({ kind: 'str', text: val });
-      i = j + 1;
+      tokens.push({ kind: 'str', text: input.slice(i + 1, end) });
+      i = end + 1;
       continue;
     }
     if (/\d/.test(ch) || (ch === '.' && /\d/.test(input[i + 1] || ''))) {
@@ -1357,11 +1349,10 @@ class ExprParser {
     }
     const pts: Pair2D[] = [this.ctx.asPair(left)];
     let closed = false;
-    let smooth = false;
     while (this.peek().kind === 'op' && (this.peek().text === '--' || this.peek().text === '..')) {
       const op = this.next().text;
       if (op === '..') {
-        smooth = true;
+        throw new UnsupportedConstructError('Smooth paths require Asymptote');
       }
       if (this.peek().kind === 'id' && this.peek().text === 'cycle') {
         this.next();
@@ -1371,7 +1362,7 @@ class ExprParser {
       const nextVal = this.parseAddSub();
       pts.push(this.ctx.asPair(nextVal));
     }
-    left = { kind: 'path', primitives: [{ kind: 'poly', points: pts, closed, smooth }] };
+    left = { kind: 'path', primitives: [{ kind: 'poly', points: pts, closed }] };
     return left;
   }
 

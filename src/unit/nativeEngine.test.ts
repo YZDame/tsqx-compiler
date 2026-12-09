@@ -11,6 +11,7 @@ import {
 } from '../nativeEngine';
 import { TexGlyphCache } from '../texGlyphCache';
 import { compileTsqx } from '../compiler';
+import { ArtifactCache } from '../artifactCache';
 import { FIGURE_TEMPLATES } from '../figureTemplates';
 import { DEFAULT_LDGEO_PATH, resolveEffectiveTheme, TSQX_THEME_PRESETS, usesLdgeoFeatures } from '../themes';
 import { transpileTsqx } from '../transpiler';
@@ -39,6 +40,57 @@ test('native engine evaluates all 6 built-in templates across all valid theme pr
       assert.ok(pdf.toString('utf8').startsWith('%PDF-1.4\n'));
       assert.ok(pdf.toString('utf8').trimEnd().endsWith('%%EOF'));
     }
+  }
+});
+
+test('preserves literal TeX commands in point and explicit labels', () => {
+  const result = evaluateTsqxNative(
+    ['A_asterisk = (1,0)', String.raw`!label("$\alpha$", (0,0));`].join('\n'),
+    { theme: 'none' }
+  );
+  assert.ok(result.supported && result.scene);
+  assert.deepEqual(new Set(result.scene.labels.map(label => label.tex)), new Set([String.raw`$A^{\ast}$`, String.raw`$\alpha$`]));
+});
+
+test('falls back for smooth paths before evaluating dependent geometry', () => {
+  const points = '~triangle A B C\n';
+  for (const expression of ['A..B..C', 'A--B..C', 'M = midpoint A..B..C']) {
+    const result = evaluateTsqxNative(points + expression, { theme: 'none' });
+    assert.equal(result.supported, false);
+    assert.match(result.reason ?? '', /Smooth paths require Asymptote/);
+  }
+  assert.equal(evaluateTsqxNative(points + 'A--B--C', { theme: 'none' }).supported, true);
+});
+
+test('compiles local Asymptote includes without reusing cached PDFs', {
+  skip: !hasAsy || spawnSync('pdftotext', ['-v'], { stdio: 'ignore' }).status !== 0,
+}, async () => {
+  const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'tsqx-local-include-'));
+  const artifactCache = new ArtifactCache(path.join(root, 'cache'));
+  try {
+    for (const [folder, marker] of [['one', 'First'], ['two', 'Second'], ['one', 'Changed']]) {
+      const dir = path.join(root, folder);
+      await fs.promises.mkdir(dir, { recursive: true });
+      const input = path.join(dir, 'figure.tsqx');
+      await fs.promises.writeFile(input, '!include "shape.asy";\n');
+      await fs.promises.writeFile(path.join(dir, 'shape.asy'), `label("${marker}");\n`);
+      const result = await compileTsqx(input, {
+        timeout: 30,
+        tsqxPath: 'tsqx',
+        transpilerBackend: 'typescript',
+        asyPath: 'asy',
+        extraArgs: ['-p'],
+        theme: 'none',
+        artifactCache,
+      });
+      assert.ok(result.success, result.errors.join('\n'));
+      assert.equal(result.cacheKey, undefined);
+      const pdfText = spawnSync('pdftotext', [result.pdfPath, '-'], { encoding: 'utf8' });
+      assert.equal(pdfText.status, 0, pdfText.stderr);
+      assert.equal(pdfText.stdout.trim(), marker);
+    }
+  } finally {
+    await fs.promises.rm(root, { recursive: true, force: true });
   }
 });
 

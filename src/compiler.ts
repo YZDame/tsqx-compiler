@@ -75,6 +75,7 @@ export interface TranspileFileResult {
   asyPath: string;
   asySource?: string;
   lineMap?: Map<number, number>;
+  needsSourceDirectory?: boolean;
   errors: string[];
   warnings: string[];
   issues: CompilationIssue[];
@@ -129,6 +130,11 @@ export function buildEffectiveTsqxArgs(
  * Fast-path transpile-only compilation (TSQX -> ASY, with optional inlined ldgeo.asy)
  * without invoking Asymptote or generating a throwaway PDF.
  */
+// Raw Asymptote and custom libraries can resolve dependencies outside the generated ASY.
+function needsSourceDirectory(source: string, theme: TsqxThemePreset, ldgeoPath: string): boolean {
+  return /^[^\S\r\n]*!/m.test(source) || (theme !== 'none' && ldgeoPath !== DEFAULT_LDGEO_PATH);
+}
+
 export async function transpileTsqxFile(
   tsqxFilePath: string,
   options: Omit<CompileOptions, 'asyPath'> & { writeToDisk?: boolean }
@@ -200,6 +206,7 @@ export async function transpileTsqxFile(
       asyPath,
       asySource,
       lineMap,
+      needsSourceDirectory: needsSourceDirectory(source, effectiveTheme, ldgeoPath),
       issues,
       errors: [],
       warnings: issues.filter(i => i.severity === 'warning').map(i => i.message),
@@ -304,7 +311,8 @@ export async function compileTsqx(
 
     // Tier 0: Content-addressed semantic artifact cache (comment/whitespace-insensitive)
     const engineTag = options.pdfEngine === 'fast' ? 'native-fast' : 'asy';
-    if (options.artifactCache) {
+    const useSourceDirectory = needsSourceDirectory(source, effectiveTheme, ldgeoPath);
+    if (options.artifactCache && !useSourceDirectory) {
       const ldgeoHash = effectiveTheme !== 'none' && fs.existsSync(ldgeoPath)
         ? readLdgeoCached(ldgeoPath).sha256
         : 'none';
@@ -356,7 +364,7 @@ export async function compileTsqx(
     let compiledEngine: CompilationResult['engine'] = 'asymptote-cold';
     try {
       let usedWarm = false;
-      if (options.warmWorker && !options.standalone) {
+      if (options.warmWorker && !options.standalone && !useSourceDirectory) {
         const warmResult = await options.warmWorker.compile({
           asySource,
           asyFilePath,

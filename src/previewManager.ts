@@ -1,6 +1,7 @@
 import * as crypto from 'crypto';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { InstantPreviewResult } from './livePreviewEngine';
 
 export class PreviewManager implements vscode.Disposable {
   private readonly panels = new Map<string, vscode.WebviewPanel>();
@@ -13,18 +14,7 @@ export class PreviewManager implements vscode.Disposable {
       return;
     }
 
-    const panel = vscode.window.createWebviewPanel(
-      'tsqxPreview',
-      `TSQX Preview: ${path.basename(sourcePath)}`,
-      { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
-      {
-        enableScripts: true,
-        retainContextWhenHidden: true,
-        localResourceRoots: [vscode.Uri.file(path.dirname(svgPath))],
-      }
-    );
-    panel.webview.html = previewHtml(panel.webview, svgPath);
-    panel.onDidDispose(() => this.panels.delete(sourcePath));
+    const panel = this.createPanel(sourcePath, [vscode.Uri.file(path.dirname(svgPath))], svgPath);
     this.panels.set(sourcePath, panel);
   }
 
@@ -33,6 +23,34 @@ export class PreviewManager implements vscode.Disposable {
     if (panel) {
       this.postUpdate(panel, svgPath);
     }
+  }
+
+  showInstant(sourcePath: string, preview: InstantPreviewResult, extraResourceRoot?: string): void {
+    const existing = this.panels.get(sourcePath);
+    if (existing) {
+      existing.reveal(vscode.ViewColumn.Beside, true);
+      this.postInstant(existing, preview);
+      return;
+    }
+
+    const roots = [vscode.Uri.file(path.dirname(sourcePath))];
+    if (extraResourceRoot && path.resolve(extraResourceRoot) !== path.dirname(sourcePath)) {
+      roots.push(vscode.Uri.file(extraResourceRoot));
+    }
+    const panel = this.createPanel(sourcePath, roots);
+    this.panels.set(sourcePath, panel);
+    this.postInstant(panel, preview);
+  }
+
+  refreshInstant(sourcePath: string, preview: InstantPreviewResult): void {
+    const panel = this.panels.get(sourcePath);
+    if (panel) {
+      this.postInstant(panel, preview);
+    }
+  }
+
+  invalidateExact(sourcePath: string): void {
+    void this.panels.get(sourcePath)?.webview.postMessage({ type: 'invalidateExact' });
   }
 
   showError(sourcePath: string, message: string): void {
@@ -54,6 +72,26 @@ export class PreviewManager implements vscode.Disposable {
     this.panels.clear();
   }
 
+  private createPanel(
+    sourcePath: string,
+    localResourceRoots: vscode.Uri[],
+    initialSvgPath?: string
+  ): vscode.WebviewPanel {
+    const panel = vscode.window.createWebviewPanel(
+      'tsqxPreview',
+      `TSQX Preview: ${path.basename(sourcePath)}`,
+      { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots,
+      }
+    );
+    panel.webview.html = previewHtml(panel.webview, initialSvgPath);
+    panel.onDidDispose(() => this.panels.delete(sourcePath));
+    return panel;
+  }
+
   private postUpdate(panel: vscode.WebviewPanel, svgPath: string): void {
     const uri = panel.webview.asWebviewUri(vscode.Uri.file(svgPath));
     void panel.webview.postMessage({
@@ -61,11 +99,23 @@ export class PreviewManager implements vscode.Disposable {
       uri: `${uri.toString()}?v=${Date.now()}`,
     });
   }
+
+  private postInstant(panel: vscode.WebviewPanel, preview: InstantPreviewResult): void {
+    void panel.webview.postMessage({
+      type: 'instant',
+      supported: preview.supported,
+      reason: preview.reason ?? '',
+      svg: preview.svg ?? '',
+      checks: preview.checks,
+      theme: preview.theme,
+      elapsedMs: preview.elapsedMs,
+    });
+  }
 }
 
-function previewHtml(webview: vscode.Webview, svgPath: string): string {
+function previewHtml(webview: vscode.Webview, svgPath?: string): string {
   const nonce = crypto.randomBytes(16).toString('hex');
-  const svgUri = webview.asWebviewUri(vscode.Uri.file(svgPath));
+  const svgUri = svgPath ? webview.asWebviewUri(vscode.Uri.file(svgPath)).toString() : '';
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -74,13 +124,20 @@ function previewHtml(webview: vscode.Webview, svgPath: string): string {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <style nonce="${nonce}">
     html, body { height: 100%; margin: 0; color: var(--vscode-foreground); background: var(--vscode-editor-background); }
-    body { display: grid; grid-template-rows: auto 1fr; font-family: var(--vscode-font-family); }
+    body { display: grid; grid-template-rows: auto auto 1fr; font-family: var(--vscode-font-family); }
     #toolbar { display: flex; gap: 6px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--vscode-panel-border); }
     button { color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 0; padding: 4px 9px; cursor: pointer; }
     button:hover { background: var(--vscode-button-hoverBackground); }
+    .badge { font-size: 11px; padding: 2px 7px; border-radius: 10px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
+    .badge.ok { background: #1b6e35; color: #ffffff; }
+    .badge.fail { background: #b91c1c; color: #ffffff; }
+    #modeBadge { margin-left: 4px; }
     #status { margin-left: auto; opacity: .8; }
+    #checksBanner { display: none; padding: 6px 10px; font-size: 12px; border-bottom: 1px solid var(--vscode-panel-border); background: rgba(185, 28, 28, 0.14); color: var(--vscode-errorForeground); text-align: left; }
     #viewport { overflow: auto; padding: 24px; text-align: center; }
-    #figure { display: inline-block; width: 100%; height: auto; transform-origin: top center; background: white; box-shadow: 0 2px 12px rgba(0,0,0,.22); }
+    #figure { display: ${svgUri ? 'inline-block' : 'none'}; width: 100%; height: auto; transform-origin: top center; background: white; box-shadow: 0 2px 12px rgba(0,0,0,.22); }
+    #instantHost { display: none; margin: 0 auto; background: white; box-shadow: 0 2px 12px rgba(0,0,0,.22); }
+    #instantHost svg { display: block; width: 100%; height: auto; }
     #error { display: none; color: var(--vscode-errorForeground); padding: 8px; }
   </style>
 </head>
@@ -90,13 +147,25 @@ function previewHtml(webview: vscode.Webview, svgPath: string): string {
     <button id="zoomIn" title="Zoom in">+</button>
     <button id="actual" title="Reset preview zoom">Reset</button>
     <button id="fit" title="Fit width">Fit</button>
+    <span id="modeBadge" class="badge">Preview</span>
+    <span id="checksBadge" class="badge" style="display:none"></span>
     <span id="status">100%</span>
   </div>
-  <div id="viewport"><div id="error"></div><img id="figure" src="${svgUri.toString()}" alt="TSQX figure preview"></div>
+  <div id="checksBanner"></div>
+  <div id="viewport">
+    <div id="error"></div>
+    <div id="instantHost"></div>
+    <img id="figure" src="${svgUri}" alt="TSQX figure preview">
+  </div>
   <script nonce="${nonce}">
     const vscode = acquireVsCodeApi();
     const viewport = document.getElementById('viewport');
-    const image = document.getElementById('figure');
+    let image = document.getElementById('figure');
+    let exactRequest = 0;
+    const instantHost = document.getElementById('instantHost');
+    const modeBadge = document.getElementById('modeBadge');
+    const checksBadge = document.getElementById('checksBadge');
+    const checksBanner = document.getElementById('checksBanner');
     const error = document.getElementById('error');
     const status = document.getElementById('status');
     const saved = vscode.getState() || {};
@@ -107,7 +176,9 @@ function previewHtml(webview: vscode.Webview, svgPath: string): string {
       vscode.setState({ zoom, left: viewport.scrollLeft, top: viewport.scrollTop });
     }
     function applyZoom() {
-      image.style.width = (zoom * 100) + '%';
+      const w = (zoom * 100) + '%';
+      image.style.width = w;
+      instantHost.style.width = w;
       status.textContent = Math.round(zoom * 100) + '%';
       persist();
     }
@@ -120,19 +191,95 @@ function previewHtml(webview: vscode.Webview, svgPath: string): string {
     document.getElementById('actual').addEventListener('click', () => setZoom(1));
     document.getElementById('fit').addEventListener('click', () => setZoom(1));
     viewport.addEventListener('scroll', persist, { passive: true });
-    image.addEventListener('load', () => {
+    function showExact() {
       error.style.display = 'none';
+      instantHost.style.display = 'none';
       image.style.display = 'inline-block';
+      modeBadge.textContent = 'Exact Asymptote';
+      modeBadge.className = 'badge ok';
       applyZoom();
       requestAnimationFrame(() => {
         viewport.scrollLeft = pendingScroll.left;
         viewport.scrollTop = pendingScroll.top;
       });
-    });
+    }
+    if (image.getAttribute('src')) {
+      const request = exactRequest;
+      if (image.complete && image.naturalWidth) {
+        showExact();
+      } else {
+        image.addEventListener('load', () => {
+          if (request === exactRequest) { showExact(); }
+        }, { once: true });
+      }
+    }
+
+    function renderChecks(checks) {
+      if (!Array.isArray(checks) || checks.length === 0) {
+        checksBadge.style.display = 'none';
+        checksBanner.style.display = 'none';
+        return;
+      }
+      const failed = checks.filter(c => !c.passed);
+      checksBadge.style.display = 'inline-block';
+      if (failed.length === 0) {
+        checksBadge.textContent = checks.length + ' checks passed';
+        checksBadge.className = 'badge ok';
+        checksBanner.style.display = 'none';
+      } else {
+        checksBadge.textContent = failed.length + '/' + checks.length + ' checks failed';
+        checksBadge.className = 'badge fail';
+        checksBanner.textContent = failed.map(c => c.name + ': ' + c.message + (c.detail ? ' (' + c.detail + ')' : '')).join(' | ');
+        checksBanner.style.display = 'block';
+      }
+    }
+
     window.addEventListener('message', event => {
       if (event.data.type === 'update') {
         pendingScroll = { left: viewport.scrollLeft, top: viewport.scrollTop };
-        image.src = event.data.uri;
+        const request = ++exactRequest;
+        const nextImage = new Image();
+        nextImage.id = image.id;
+        nextImage.alt = image.alt;
+        nextImage.addEventListener('load', () => {
+          if (request !== exactRequest) { return; }
+          image.replaceWith(nextImage);
+          image = nextImage;
+          showExact();
+        }, { once: true });
+        nextImage.src = event.data.uri;
+      } else if (event.data.type === 'invalidateExact') {
+        exactRequest += 1;
+        if (modeBadge.textContent === 'Exact Asymptote') {
+          modeBadge.textContent = 'Previous Asymptote preview';
+          modeBadge.className = 'badge';
+        }
+      } else if (event.data.type === 'instant') {
+        renderChecks(event.data.checks);
+        if (event.data.supported && event.data.svg) {
+          pendingScroll = { left: viewport.scrollLeft, top: viewport.scrollTop };
+          const parsed = new DOMParser().parseFromString(event.data.svg, 'image/svg+xml');
+          const svgEl = parsed.documentElement;
+          if (svgEl && svgEl.tagName.toLowerCase() === 'svg') {
+            error.style.display = 'none';
+            image.style.display = 'none';
+            instantHost.replaceChildren(document.importNode(svgEl, true));
+            instantHost.style.display = 'inline-block';
+            const ms = typeof event.data.elapsedMs === 'number' ? event.data.elapsedMs.toFixed(1) : '0';
+            modeBadge.textContent = 'Instant SVG (' + ms + ' ms · ' + event.data.theme + ')';
+            modeBadge.className = 'badge';
+            applyZoom();
+            requestAnimationFrame(() => {
+              viewport.scrollLeft = pendingScroll.left;
+              viewport.scrollTop = pendingScroll.top;
+            });
+          }
+        } else {
+          instantHost.style.display = 'none';
+          modeBadge.textContent = image.naturalWidth ? 'Previous Asymptote preview' : 'Waiting for Asymptote';
+          modeBadge.className = 'badge';
+          if (image.naturalWidth) { image.style.display = 'inline-block'; }
+        }
       } else if (event.data.type === 'error') {
         error.textContent = event.data.message;
         error.style.display = 'block';

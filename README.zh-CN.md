@@ -100,7 +100,8 @@
   "tsqx.extraTsqxArgs": ["-p"],     // 额外的 CLI 参数；每个参数单独占一个数组元素
   "tsqx.theme": "auto",             // 语义样式主题：auto / classic / print / flexoki / colormath / slides / none
   "tsqx.scale": "default",          // 物理画幅预设：default / compact (5.5cm) / standard (7.5cm) / wide (11.5cm)
-  "tsqx.customLdgeoPath": ""        // 可选自定义 ldgeo.asy 路径；留空使用插件内置版本
+  "tsqx.customLdgeoPath": "",       // 可选自定义 ldgeo.asy 路径；留空使用插件内置版本
+  "tsqx.instantLivePreview": true   // 实时毫秒级 SVG 预览与 check_* 几何不变量检验（编译完成后自动升级为 Asymptote 精确图）
 }
 ```
 

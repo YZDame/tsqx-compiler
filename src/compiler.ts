@@ -49,6 +49,7 @@ export interface CompileOptions {
   workspaceRoot?: string;
   standalone?: boolean;
   signal?: AbortSignal;
+  sourceText?: string;
 }
 
 export interface OutputPaths {
@@ -91,7 +92,7 @@ export async function compileTsqx(
     let tsqxResult: ProcessResult;
     const ldgeoPath = options.ldgeoPath || DEFAULT_LDGEO_PATH;
     try {
-      const source = await fs.promises.readFile(tsqxFilePath, 'utf8');
+      const source = options.sourceText ?? await fs.promises.readFile(tsqxFilePath, 'utf8');
       effectiveTheme = resolveEffectiveTheme(options.theme, source, tsqxFilePath, options.workspaceRoot);
 
       const tsqxArgs = [...options.extraArgs];

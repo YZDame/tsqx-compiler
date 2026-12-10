@@ -100,7 +100,8 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
   "tsqx.extraTsqxArgs": ["-p"],     // extra CLI args; each argument is a separate array item
   "tsqx.theme": "auto",             // semantic theme: auto / classic / print / flexoki / colormath / slides / none
   "tsqx.scale": "default",          // physical width preset: default / compact (5.5cm) / standard (7.5cm) / wide (11.5cm)
-  "tsqx.customLdgeoPath": ""        // optional path to a custom ldgeo.asy (empty uses bundled library)
+  "tsqx.customLdgeoPath": "",       // optional path to a custom ldgeo.asy (empty uses bundled library)
+  "tsqx.instantLivePreview": true   // instant sub-10ms live SVG preview + live check_* diagnostics while editing
 }
 ```
 

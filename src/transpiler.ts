@@ -4,12 +4,18 @@
 const PREAMBLE = "usepackage(\"amsmath\");\nusepackage(\"amssymb\");\nsettings.tex=\"pdflatex\";\nsettings.outformat=\"pdf\";\n// Replacement for olympiad+cse5 which is not standard\nimport geometry;\n// recalibrate fill and filldraw for conics\nvoid filldraw(picture pic = currentpicture, conic g, pen fillpen=defaultpen, pen drawpen=defaultpen)\n    { filldraw(pic, (path) g, fillpen, drawpen); }\nvoid fill(picture pic = currentpicture, conic g, pen p=defaultpen)\n    { filldraw(pic, (path) g, p); }\n// some geometry\npair foot(pair P, pair A, pair B) { return foot(triangle(A,B,P).VC); }\npair orthocenter(pair A, pair B, pair C) { return orthocentercenter(A,B,C); }\npair centroid(pair A, pair B, pair C) { return (A+B+C)/3; }\n// cse5 abbreviations\npath CP(pair P, pair A) { return circle(P, abs(A-P)); }\npath CR(pair P, real r) { return circle(P, r); }\npair IP(path p, path q) { return intersectionpoints(p,q)[0]; }\npair OP(path p, path q) { return intersectionpoints(p,q)[1]; }\npath Line(pair A, pair B, real a=0.6, real b=a) { return (a*(A-B)+A)--(b*(B-A)+B); }\nsize(%s);";
 
 type Token = string | Token[];
-type Operation = { code: string; post?: string; comment: string };
+type Operation = { code: string; post?: string; comment: string; sourceLine: number };
 export interface TranspileOptions {
   preamble?: boolean;
   size?: string;
   softLabel?: boolean;
   terse?: boolean;
+}
+
+export interface TranspileResult {
+  asy: string;
+  /** Maps 1-indexed generated ASY line number -> 1-indexed TSQX source line number. */
+  lineMap: Map<number, number>;
 }
 
 export class TranspileSyntaxError extends SyntaxError {
@@ -99,7 +105,7 @@ function parseExpression(input: string[]): string {
   }
   return result;
 }
-function point(name: string, expression: string, comment: string, dot = true, label = true, direction = 'dir(' + name + ')'): Operation {
+function point(name: string, expression: string, comment: string, sourceLine: number, dot = true, label = true, direction = 'dir(' + name + ')'): Operation {
   const args = label
     ? ['"$' + name.replaceAll('_prime', "'").replaceAll('_asterisk', '^{\\ast}') + '$"', name, direction]
     : [name];
@@ -107,6 +113,7 @@ function point(name: string, expression: string, comment: string, dot = true, la
     code: 'pair ' + name + ' = ' + expression + ';',
     post: dot ? 'dot(' + args.join(', ') + ');' : label ? 'label(' + args.join(', ') + ');' : '',
     comment,
+    sourceLine,
   };
 }
 function parseName(tokens: string[], softLabel: boolean): {name: string; dot: boolean; label: boolean; direction: string} {
@@ -146,32 +153,32 @@ function regularAngle(i: number, n: number): string {
   const angle = (90 + i * 360 / n) % 360;
   return Number.isInteger(angle) ? angle.toFixed(1) : String(angle);
 }
-function parseLine(line: string, softLabel: boolean): Operation[] {
+function parseLine(line: string, softLabel: boolean, sourceLine: number): Operation[] {
   if (line.startsWith('!')) {
-    return [{code: line.slice(1).trim(), comment: ''}];
+    return [{code: line.slice(1).trim(), comment: '', sourceLine}];
   }
   const hash = line.indexOf('#');
   const comment = hash < 0 ? '' : line.slice(hash + 1);
   const tokens = tokenize(hash < 0 ? line : line.slice(0, hash));
   if (!tokens.length) {
-    return [{code: '', comment}];
+    return [{code: '', comment, sourceLine}];
   }
   if (tokens[0] === '~') {
     const [, kind, ...names] = tokens;
     if (kind !== 'triangle' && kind !== 'regular') {
       throw new SyntaxError(kind ? 'Special command ' + kind + ' not recognized' : "Can't parse special command");
     }
-    const result: Operation[] = comment ? [{code: '', comment}] : [];
+    const result: Operation[] = comment ? [{code: '', comment, sourceLine}] : [];
     const positions = kind === 'triangle' ? ['110', '210', '330'] : names.map((_, i) => regularAngle(i, names.length));
     for (let i = 0; i < Math.min(names.length, positions.length); i++) {
-      result.push(point(names[i], 'dir(' + positions[i] + ')', 'via ~' + kind));
+      result.push(point(names[i], 'dir(' + positions[i] + ')', 'via ~' + kind, sourceLine));
     }
     return result;
   }
   const equals = tokens.indexOf('=');
   if (equals >= 0) {
     const name = parseName(tokens.slice(0, equals), softLabel);
-    return [point(name.name, parseExpression(tokens.slice(equals + 1)), comment, name.dot, name.label, name.direction)];
+    return [point(name.name, parseExpression(tokens.slice(equals + 1)), comment, sourceLine, name.dot, name.label, name.direction)];
   }
   const slash = tokens.indexOf('/');
   const exp = parseExpression(slash < 0 ? tokens : tokens.slice(0, slash));
@@ -180,10 +187,10 @@ function parseLine(line: string, softLabel: boolean): Operation[] {
   const fill = divider < 0 ? '' : pens.slice(0, divider).map(p => /^\d*\.?\d*$/.test(p) ? 'opacity(' + p + ')' : p).join('+');
   const outline = (divider < 0 ? pens : pens.slice(divider + 1)).join('+');
   return [{code: fill ? 'filldraw(' + exp + ', ' + fill + ', ' + (outline || 'defaultpen') + ');'
-    : 'draw(' + exp + (outline ? ', ' + outline : '') + ');', comment}];
+    : 'draw(' + exp + (outline ? ', ' + outline : '') + ');', comment, sourceLine}];
 }
 
-export function transpileTsqx(source: string, options: TranspileOptions = {}): string {
+export function transpileTsqxWithSourceMap(source: string, options: TranspileOptions = {}): TranspileResult {
   // Match Python CLI universal newline handling. A terminal newline is not an extra blank operation.
   const original = source.replace(/\r\n?/g, '\n');
   const lines = original ? original.split('\n') : [];
@@ -193,7 +200,7 @@ export function transpileTsqx(source: string, options: TranspileOptions = {}): s
   const operations: Operation[] = [];
   for (let i = 0; i < lines.length; i++) {
     try {
-      for (const operation of parseLine(lines[i], options.softLabel ?? false)) {
+      for (const operation of parseLine(lines[i], options.softLabel ?? false, i + 1)) {
         operations.push(operation);
       }
     } catch (error) {
@@ -204,23 +211,37 @@ export function transpileTsqx(source: string, options: TranspileOptions = {}): s
     }
   }
   const result: string[] = [];
+  const lineMap = new Map<number, number>();
+  let currentAsyLine = 1;
   if (options.preamble) {
-    result.push(PREAMBLE.replace('%s', () => options.size ?? '8cm'));
+    const preambleText = PREAMBLE.replace('%s', () => options.size ?? '8cm');
+    result.push(preambleText);
+    currentAsyLine += preambleText.split('\n').length;
   }
   for (const op of operations) {
-    result.push((op.code + (op.comment.trimEnd() ? ' // ' + op.comment.trimEnd() : '')).trim());
+    const emitted = (op.code + (op.comment.trimEnd() ? ' // ' + op.comment.trimEnd() : '')).trim();
+    result.push(emitted);
+    lineMap.set(currentAsyLine, op.sourceLine);
+    currentAsyLine += 1;
   }
   result.push('');
+  currentAsyLine += 1;
   for (const op of operations) {
     if (op.post) {
       result.push(op.post);
+      lineMap.set(currentAsyLine, op.sourceLine);
+      currentAsyLine += 1;
     }
   }
   if (!options.terse) {
     result.push('', '/* --------------------------------+', '| TSQX: by Evan Chen and CJ Quines |',
       '| https://github.com/vEnhance/tsqx |', '+----------------------------------+', original.trim(), '*/');
   }
-  return result.join('\n') + '\n';
+  return { asy: result.join('\n') + '\n', lineMap };
+}
+
+export function transpileTsqx(source: string, options: TranspileOptions = {}): string {
+  return transpileTsqxWithSourceMap(source, options).asy;
 }
 
 const shortOptions = /^-([pbt]*)(s(.*))?$/s;
@@ -238,6 +259,15 @@ export function hasExplicitTsqxSizeArg(args: readonly string[]): boolean {
     }
   }
   return false;
+}
+
+export function canUseTypescriptBackend(args: readonly string[]): boolean {
+  try {
+    parseTranspilerArgs(args);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function resolveLongOption(arg: string): string | undefined {

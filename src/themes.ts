@@ -1,3 +1,4 @@
+import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
@@ -31,6 +32,35 @@ const LDGEO_FEATURE_RE = new RegExp(
   ].join('|')
 );
 
+interface CachedLdgeo {
+  mtimeMs: number;
+  size: number;
+  content: string;
+  sha256: string;
+}
+
+const ldgeoCache = new Map<string, CachedLdgeo>();
+const projectThemeCache = new Map<string, { value: TsqxThemePreset | undefined; checkedAt: number }>();
+const PROJECT_THEME_CACHE_TTL_MS = 2000;
+
+export function invalidateThemeCache(): void {
+  projectThemeCache.clear();
+  ldgeoCache.clear();
+}
+
+export function readLdgeoCached(ldgeoPath: string): { content: string; sha256: string } {
+  const resolved = path.resolve(ldgeoPath);
+  const stat = fs.statSync(resolved);
+  const cached = ldgeoCache.get(resolved);
+  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+    return { content: cached.content, sha256: cached.sha256 };
+  }
+  const content = fs.readFileSync(resolved, 'utf8');
+  const sha256 = crypto.createHash('sha256').update(content).digest('hex');
+  ldgeoCache.set(resolved, { mtimeMs: stat.mtimeMs, size: stat.size, content, sha256 });
+  return { content, sha256 };
+}
+
 export function isThemePreset(value: unknown): value is TsqxThemePreset {
   return typeof value === 'string' && (TSQX_THEME_PRESETS as readonly string[]).includes(value);
 }
@@ -53,9 +83,19 @@ export function usesLdgeoFeatures(source: string): boolean {
   return LDGEO_FEATURE_RE.test(source);
 }
 
-export function discoverProjectTheme(tsqxFilePath: string, stopAt?: string): TsqxThemePreset | undefined {
-  let current = path.resolve(path.dirname(tsqxFilePath));
+export function discoverProjectTheme(tsqxFilePath: string, stopAt?: string, useCache = false): TsqxThemePreset | undefined {
+  const startDir = path.resolve(path.dirname(tsqxFilePath));
   const stopDir = stopAt ? path.resolve(stopAt) : undefined;
+  const cacheKey = `${startDir}\0${stopDir ?? ''}`;
+  if (useCache) {
+    const cached = projectThemeCache.get(cacheKey);
+    if (cached && Date.now() - cached.checkedAt < PROJECT_THEME_CACHE_TTL_MS) {
+      return cached.value;
+    }
+  }
+
+  let current = startDir;
+  let discovered: TsqxThemePreset | undefined;
 
   while (true) {
     const rcPath = path.join(current, '.tsqxrc.json');
@@ -63,7 +103,8 @@ export function discoverProjectTheme(tsqxFilePath: string, stopAt?: string): Tsq
       try {
         const parsed = JSON.parse(fs.readFileSync(rcPath, 'utf8')) as { theme?: unknown };
         if (isThemePreset(parsed.theme)) {
-          return parsed.theme;
+          discovered = parsed.theme;
+          break;
         }
       } catch {
         // Ignore malformed .tsqxrc.json and keep walking upward.
@@ -77,8 +118,12 @@ export function discoverProjectTheme(tsqxFilePath: string, stopAt?: string): Tsq
         for (const line of lines) {
           const match = line.match(PROJECT_YAML_THEME_RE);
           if (match && isThemePreset(match[1])) {
-            return match[1];
+            discovered = match[1];
+            break;
           }
+        }
+        if (discovered) {
+          break;
         }
       } catch {
         // Ignore unreadable project.yaml and keep walking upward.
@@ -95,20 +140,24 @@ export function discoverProjectTheme(tsqxFilePath: string, stopAt?: string): Tsq
     current = parent;
   }
 
-  return undefined;
+  if (useCache) {
+    projectThemeCache.set(cacheKey, { value: discovered, checkedAt: Date.now() });
+  }
+  return discovered;
 }
 
 export function resolveEffectiveTheme(
   configured: TsqxThemeSetting | undefined,
   source: string,
   tsqxFilePath: string,
-  workspaceRoot?: string
+  workspaceRoot?: string,
+  useCache = false
 ): TsqxThemePreset {
   const setting = normalizeThemeSetting(configured);
   if (setting !== 'auto') {
     return setting;
   }
-  const projectTheme = discoverProjectTheme(tsqxFilePath, workspaceRoot);
+  const projectTheme = discoverProjectTheme(tsqxFilePath, workspaceRoot, useCache);
   if (projectTheme) {
     return projectTheme;
   }
@@ -116,7 +165,7 @@ export function resolveEffectiveTheme(
 }
 
 export function inlineLdgeoIntoAsy(asySource: string, ldgeoPath: string, theme: Exclude<TsqxThemePreset, 'none'>): string {
-  const ldgeoCode = fs.readFileSync(ldgeoPath, 'utf8')
+  const ldgeoCode = readLdgeoCached(ldgeoPath).content
     .trim()
     .replace(/applytheme\(_ldgeo_init_theme\(\)\);/, `applytheme("${theme}");`);
 

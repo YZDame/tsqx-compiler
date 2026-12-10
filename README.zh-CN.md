@@ -88,26 +88,28 @@
 
 ```jsonc
 {
-  "tsqx.autoCompileOnSave": true,   // 保存时自动编译（默认：true）
-  "tsqx.autoCompileDelay": 1000,    // 保存后自动编译前的延迟（毫秒）
-  "tsqx.compilationTimeout": 30,    // 每次编译的最大秒数
-  "tsqx.transpilerBackend": "python", // 实验性选项："typescript"
-  "tsqx.tsqxPath": "tsqx",          // tsqx 可执行文件路径
-  "tsqx.asyPath": "asy",            // Asymptote 可执行文件路径
-  "tsqx.pdfConverterPath": "pdftocairo", // 预览/导出使用的 Poppler 转换器
-  "tsqx.pngDpi": 144,                // PNG 导出分辨率（72–600 DPI）
-  "tsqx.outputDirectory": "",       // 空值：源码旁；例如 ".tsqx-build"
-  "tsqx.extraTsqxArgs": ["-p"],     // 额外的 CLI 参数；每个参数单独占一个数组元素
-  "tsqx.theme": "auto",             // 语义样式主题：auto / classic / print / flexoki / colormath / slides / none
-  "tsqx.scale": "default",          // 物理画幅预设：default / compact (5.5cm) / standard (7.5cm) / wide (11.5cm)
-  "tsqx.customLdgeoPath": "",       // 可选自定义 ldgeo.asy 路径；留空使用插件内置版本
-  "tsqx.instantLivePreview": true   // 实时毫秒级 SVG 预览与 check_* 几何不变量检验（编译完成后自动升级为 Asymptote 精确图）
+  "tsqx.autoCompileOnSave": true,      // 保存时自动编译（默认：true）
+  "tsqx.autoCompileDelay": 0,          // 保存后自动编译前的延迟（毫秒，0 表示保存即刻编译）
+  "tsqx.compilationTimeout": 30,       // 每次编译的最大秒数
+  "tsqx.transpilerBackend": "auto",    // "auto"（默认内置 TS，自定义参数回退 Python）/ "typescript" / "python"
+  "tsqx.livePreviewOnType": true,      // 即时预览使用原生渲染器
+  "tsqx.pdfEngine": "asymptote",       // 正式 PDF 引擎："asymptote"（常驻温热 worker + 缓存）/ "fast"（直出 PDF 1.4）
+  "tsqx.tsqxPath": "tsqx",             // tsqx 可执行文件路径（仅 Python 后端使用）
+  "tsqx.asyPath": "asy",               // Asymptote 可执行文件路径
+  "tsqx.pdfConverterPath": "pdftocairo", // Asymptote 预览/导出与 TeX 字形缓存使用的 Poppler 转换器
+  "tsqx.pngDpi": 144,                  // PNG 导出分辨率（72–600 DPI）
+  "tsqx.outputDirectory": "",          // 空值：源码旁；例如 ".tsqx-build"
+  "tsqx.extraTsqxArgs": ["-p"],        // 额外的 CLI 参数；每个参数单独占一个数组元素
+  "tsqx.theme": "auto",                // 语义样式主题：auto / classic / print / flexoki / colormath / slides / none
+  "tsqx.scale": "default",             // 物理画幅预设：default / compact (5.5cm) / standard (7.5cm) / wide (11.5cm)
+  "tsqx.customLdgeoPath": "",           // 可选自定义 ldgeo.asy 路径；留空使用插件内置版本
+  "tsqx.instantLivePreview": true      // 启用编辑时的即时预览；保存后用对应版本的编译 SVG 更新预览
 }
 ```
 
 例如，使用 `["-p", "-s", "200"]` 传入尺寸参数。旧版字符串配置仍然兼容。扩展会直接启动命令，不经过 shell。
 
-将 `tsqx.transpilerBackend` 设为 `typescript`，即可试用内置的 TSQX v1.0.0 转译器，无需安装 Python。它支持 `-p`/`--pre`、`-b`/`--soft-label`、`-t`/`--terse` 和 `-s`/`--size`，也支持 `-pts5cm` 这类紧凑写法。默认的 `python` 后端继续支持自定义命令行参数。两个后端都依赖 Asymptote 生成 PDF，并使用 Poppler 预览和导出图片。版权信息见[第三方声明](THIRD_PARTY_NOTICES.md)。
+当 `tsqx.transpilerBackend` 为默认的 `auto` 时，标准参数（`-p`/`--pre`、`-b`/`--soft-label`、`-t`/`--terse`、`-s`/`--size`，含 `-pts5cm` 等紧凑写法）会直接走进程内 TypeScript 转译器（零 Python 启动开销），遇到自定义上游 CLI 参数时自动无感回退至 Python `tsqx`。版权信息见[第三方声明](THIRD_PARTY_NOTICES.md)。
 
 当 `tsqx.theme` 为 `auto` 时，扩展会先向上查找目录中的 `.tsqxrc.json`（`"theme"` 字段）或 `project.yaml`（`tsqx_theme:` 字段）；未配置时，若检测到源码使用了 `given`/`aux`/`key`/`fill1` 等语义令牌或 `otherPt`/`check_perp` 等 `ldgeo` 函数，则自动以 `classic` 主题编译期注入（`.tsqx` 源码保持零样板）。
 
@@ -121,19 +123,19 @@
 
 函数代码补全和 Hover 的帮助信息包含 [TSQX 中文语法参考](https://github.com/YZDame/tsqx-book/blob/main/docs/syntax-reference.md) 与 [语义化主题指南](https://github.com/YZDame/tsqx-book/blob/main/docs/theme-guide.md) 的入口。
 
-补全内容包括有文档依据的 TSQX 与 `ldgeo.asy` 几何函数、当前文档已定义的点、语义令牌（`given`、`aux`、`key`、`circ`、`fill1` 等）以及颜色与画笔样式。悬停会显示函数签名、语义角色说明或最近一次点定义；“大纲”视图列出点定义；“转到定义”可跟踪当前文件中的点引用。编辑器还会对 4 类常见 TSQX 解析器词法陷阱（漏写 `/`、`/` 后带括号笔刷、减号带空格、括号表达式直接 `--` 相连）给出实时诊断警告。
+补全内容包括有文档依据的 TSQX 与 `ldgeo.asy` 几何函数、当前文档已定义的点、语义令牌（`given`、`aux`、`key`、`circ`、`fill1` 等）以及颜色与画笔样式。悬停会显示函数签名、语义角色说明或最近一次点定义；“大纲”视图列出点定义；“转到定义”可跟踪当前文件中的点引用。编辑器还会对 4 类常见 TSQX 解析器词法陷阱给出实时诊断警告，并在键入时实时求值 `ldgeo.asy` 几何不变量断言（`check_perp`、`check_parallel`、`check_collinear`、`check_cyclic`、`check_on_circle`、`check_equal_dist`）。
 
 代码片段 `tsqx-line` 和 `tsqx-path-intersections` 兼容上游 TSQX 1.0.0 与新版 Python 编译器。如果旧图中的 `Line A B` 在新版编译器中报未定义，绘图时可改用 `line A B`。如果要用 `IP` 或 `OP` 求交点，可通过 `tsqx-line` 创建延长后的两个端点，再用端点连成的路径求交。
 
 ## 错误诊断与旧版预览
 
-Asymptote 编译错误的行号属于**生成的 `.asy` 文件**，并不必然对应到 `.tsqx` 的同一行。插件会在原始 TSQX 文件显示失败摘要，并在“问题”面板保留精确的 ASY 位置链接；可使用“打开生成的 ASY”定位具体错误。
+使用内置 TypeScript 转译器时，Asymptote 编译报错的行号会自动反向映射回原始 `.tsqx` 的准确行号，并在“问题”面板保留跳转到生成 `.asy` 精确位置的关联链接；若使用 Python CLI 后端，则回退为在 `.tsqx` 首行展示摘要并关联 `.asy` 位置。
 
 如果编译失败，已打开的预览会继续显示上一次成功生成的图，同时提示“当前预览并非最新编译结果”。重新编译成功后会刷新并清除提示。
 
-## 预览与导出
+## 预览、缓存与导出
 
-持久预览会把当前 PDF 转换成 SVG，存入扩展私有缓存，再显示在专用 Webview 中。保存后会在同一面板刷新，并保留缩放比例和滚动位置。如果找不到 `pdftocairo`，预览命令会回退到 VS Code 的 PDF 查看器。需要直接检查正式 PDF 时，可使用 **TSQX: 打开生成的 PDF**。
+对于纯 TSQX + `ldgeo` 图形，持久 Webview 预览默认由内置 2D 几何引擎与持久化 Computer Modern TeX 字形轮廓缓存直接驱动（< 2 ms 内存直推内联 SVG），支持键入即预览、点击图形跳转源码行，并保持缩放与滚动位置。正式 `.pdf` 编译结合语义级内容寻址缓存（Tier 0）与常驻温热 Asymptote 工作进程 / 多核并行工作区批处理（Tier 2），亦可通过 `"tsqx.pdfEngine": "fast"` 开启亚毫秒直出 PDF 1.4。平滑路径（`..`）和内置引擎无法处理的原生 Asymptote 语句交由 Asymptote + Poppler 预览。含 `!` 语句或启用自定义 `ldgeo.asy` 的图形跳过产物缓存和 Asymptote 进程池，从源文件目录解析依赖。需要直接检查正式 PDF 时，可使用 **TSQX: 打开生成的 PDF**。
 
 ## 开发
 

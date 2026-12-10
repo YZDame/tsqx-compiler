@@ -92,7 +92,7 @@
   "tsqx.autoCompileDelay": 0,          // 保存后自动编译前的延迟（毫秒，0 表示保存即刻编译）
   "tsqx.compilationTimeout": 30,       // 每次编译的最大秒数
   "tsqx.transpilerBackend": "auto",    // "auto"（默认内置 TS，自定义参数回退 Python）/ "typescript" / "python"
-  "tsqx.livePreviewOnType": true,      // 键入时 60 FPS 实时矢量预览与 `check_*` 几何断言校验
+  "tsqx.livePreviewOnType": true,      // 即时预览使用原生渲染器
   "tsqx.pdfEngine": "asymptote",       // 正式 PDF 引擎："asymptote"（常驻温热 worker + 缓存）/ "fast"（直出 PDF 1.4）
   "tsqx.tsqxPath": "tsqx",             // tsqx 可执行文件路径（仅 Python 后端使用）
   "tsqx.asyPath": "asy",               // Asymptote 可执行文件路径
@@ -102,7 +102,8 @@
   "tsqx.extraTsqxArgs": ["-p"],        // 额外的 CLI 参数；每个参数单独占一个数组元素
   "tsqx.theme": "auto",                // 语义样式主题：auto / classic / print / flexoki / colormath / slides / none
   "tsqx.scale": "default",             // 物理画幅预设：default / compact (5.5cm) / standard (7.5cm) / wide (11.5cm)
-  "tsqx.customLdgeoPath": ""           // 可选自定义 ldgeo.asy 路径；留空使用插件内置版本
+  "tsqx.customLdgeoPath": "",           // 可选自定义 ldgeo.asy 路径；留空使用插件内置版本
+  "tsqx.instantLivePreview": true      // 启用编辑时的即时预览；保存后用对应版本的编译 SVG 更新预览
 }
 ```
 

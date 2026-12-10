@@ -137,12 +137,16 @@ export class ArtifactCache {
     return true;
   }
 
-  async materializeSvg(key: string, targetSvgPath: string): Promise<boolean> {
+  async materializeSvg(
+    key: string,
+    targetSvgPath: string,
+    shouldPublish?: () => boolean
+  ): Promise<boolean> {
     const cachedPath = this.getSvgPath(key);
     if (!(await isNonEmptyFile(cachedPath))) {
       return false;
     }
-    await copyFileAtomic(cachedPath, targetSvgPath);
+    await copyFileAtomic(cachedPath, targetSvgPath, shouldPublish);
     this.touchAsync(cachedPath);
     return true;
   }
@@ -258,16 +262,21 @@ async function isNonEmptyFile(filePath: string): Promise<boolean> {
   }
 }
 
-async function copyFileAtomic(sourcePath: string, destinationPath: string): Promise<void> {
+async function copyFileAtomic(
+  sourcePath: string,
+  destinationPath: string,
+  shouldPublish?: () => boolean
+): Promise<void> {
   const dir = path.dirname(destinationPath);
   await fs.promises.mkdir(dir, { recursive: true });
   const tempPath = path.join(dir, `.${path.basename(destinationPath)}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`);
   try {
     await fs.promises.copyFile(sourcePath, tempPath);
-    await renameWithWindowsFallback(tempPath, destinationPath);
-  } catch (error) {
+    if (!shouldPublish || shouldPublish()) {
+      await renameWithWindowsFallback(tempPath, destinationPath);
+    }
+  } finally {
     await fs.promises.rm(tempPath, { force: true }).catch(() => undefined);
-    throw error;
   }
 }
 

@@ -64,6 +64,7 @@ export interface CompileOptions {
   ldgeoPath?: string;
   workspaceRoot?: string;
   standalone?: boolean;
+  sourceText?: string;
   useThemeCache?: boolean;
   artifactCache?: ArtifactCache;
   warmWorker?: WarmAsyWorker;
@@ -151,7 +152,7 @@ export async function transpileTsqxFile(
 
   let effectiveTheme: TsqxThemePreset = 'none';
   try {
-    const source = await fs.promises.readFile(tsqxFilePath, 'utf8');
+    const source = options.sourceText ?? await fs.promises.readFile(tsqxFilePath, 'utf8');
     effectiveTheme = resolveEffectiveTheme(
       options.theme,
       source,
@@ -264,7 +265,7 @@ export async function compileTsqx(
     let tsqxResult: ProcessResult;
     const ldgeoPath = options.ldgeoPath || DEFAULT_LDGEO_PATH;
     try {
-      source = await fs.promises.readFile(tsqxFilePath, 'utf8');
+      source = options.sourceText ?? await fs.promises.readFile(tsqxFilePath, 'utf8');
       effectiveTheme = resolveEffectiveTheme(
         options.theme,
         source,

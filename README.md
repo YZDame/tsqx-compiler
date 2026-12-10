@@ -92,7 +92,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
   "tsqx.autoCompileDelay": 0,          // delay in ms before auto-compile after save (0 = immediate)
   "tsqx.compilationTimeout": 30,       // max seconds per compilation
   "tsqx.transpilerBackend": "auto",    // "auto" (built-in TS, fallback Python) / "typescript" / "python"
-  "tsqx.livePreviewOnType": true,      // 60 FPS instant vector preview & live `check_*` assertions while typing
+  "tsqx.livePreviewOnType": true,      // use the native renderer for instant previews
   "tsqx.pdfEngine": "asymptote",       // formal PDF engine: "asymptote" (warm worker + cache) / "fast" (direct PDF 1.4)
   "tsqx.tsqxPath": "tsqx",             // path to tsqx executable (when using Python backend)
   "tsqx.asyPath": "asy",               // path to Asymptote executable
@@ -102,7 +102,8 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
   "tsqx.extraTsqxArgs": ["-p"],        // extra CLI args; each argument is a separate array item
   "tsqx.theme": "auto",                // semantic theme: auto / classic / print / flexoki / colormath / slides / none
   "tsqx.scale": "default",             // physical width preset: default / compact (5.5cm) / standard (7.5cm) / wide (11.5cm)
-  "tsqx.customLdgeoPath": ""           // optional path to a custom ldgeo.asy (empty uses bundled library)
+  "tsqx.customLdgeoPath": "",           // optional path to a custom ldgeo.asy (empty uses bundled library)
+  "tsqx.instantLivePreview": true      // Enable instant previews while editing; the saved revision upgrades to the compiled SVG
 }
 ```
 

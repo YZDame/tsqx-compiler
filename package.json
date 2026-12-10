@@ -453,7 +453,7 @@
         "tsqx.livePreviewOnType": {
           "type": "boolean",
           "default": true,
-          "description": "Render instant live vector previews and check geometric invariant assertions (`check_*`) while typing for pure TSQX diagrams."
+          "description": "Use the native renderer with source navigation for instant previews when tsqx.instantLivePreview is enabled."
         },
         "tsqx.pdfEngine": {
           "type": "string",
@@ -463,6 +463,11 @@
           ],
           "default": "asymptote",
           "markdownDescription": "Engine used to generate formal `.pdf` files: `asymptote` (default) compiles with the persistent warm Asymptote + LaTeX backend (with semantic caching), while `fast` emits PDF 1.4 directly in-process (<1 ms) for pure TSQX diagrams and falls back to Asymptote for raw `!` commands."
+        },
+        "tsqx.instantLivePreview": {
+          "type": "boolean",
+          "default": true,
+          "description": "Render an instant sub-10ms live SVG preview and check_* invariant diagnostics while typing declarative TSQX geometry, automatically upgrading to the compiled SVG for the same revision."
         }
       }
     }

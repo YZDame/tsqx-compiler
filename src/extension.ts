@@ -21,10 +21,12 @@ import { registerLanguageFeatures } from './languageFeatures';
 import { openFigureTemplate } from './templates';
 import { convertPdf, ExportFormat } from './pdfConverter';
 import { PreviewManager } from './previewManager';
+import { InstantPreviewResult, renderInstantPreview } from './livePreviewEngine';
 import {
 	DEFAULT_LDGEO_PATH,
 	normalizeScaleSetting,
 	normalizeThemeSetting,
+	resolveEffectiveTheme,
 	TsqxThemeSetting,
 } from './themes';
 
@@ -34,8 +36,11 @@ let diagnosticCollection: vscode.DiagnosticCollection;
 let statusBarItem: vscode.StatusBarItem;
 let outputChannel: vscode.OutputChannel;
 const compileDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
-const compileCoordinator = new CompileCoordinator<CompilationResult | undefined>();
+const instantPreviewDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+type PreviewCompilationResult = CompilationResult & { isPreviewCurrent: () => boolean };
+const compileCoordinator = new CompileCoordinator<PreviewCompilationResult | undefined>();
 const activeCompiles = new Set<string>();
+const compiledPreviewSourceHashes = new Map<string, string>();
 let statusResetTimer: ReturnType<typeof setTimeout> | undefined;
 let previewManager: PreviewManager;
 let extensionContext: vscode.ExtensionContext;
@@ -96,23 +101,55 @@ export function activate(context: vscode.ExtensionContext) {
 			const result = await compileFile(filePath);
 			// If PDF preview is already open, refresh it
 			if (result && result.success) {
-				await refreshOpenPreview(filePath, result.pdfPath);
+				await refreshOpenPreview(filePath, result);
 			}
 		})
 	);
 
-	// Preview: open PDF beside editor (compile first if PDF doesn't exist)
+	// Preview: open instant SVG preview beside editor immediately when supported,
+	// then upgrade to exact Asymptote SVG in background (or compile synchronously on fallback)
 	context.subscriptions.push(
 		vscode.commands.registerCommand('tsqx.preview', async (uri?: vscode.Uri) => {
 			const filePath = resolveFilePath(uri);
 			if (!filePath) { return; }
 			const pdfPath = getPdfPath(filePath);
-			if (await isOutputStale(filePath, pdfPath)) {
-				// Missing or stale PDF — compile first
-				const result = await compileFile(filePath);
-				if (!result || !result.success) { return; }
+			const config = getConfig(vscode.Uri.file(filePath));
+			const instantEnabled = config.get<boolean>('instantLivePreview', true);
+			const openDoc = findOpenSource(filePath);
+			const isPreviewCurrent = capturePreviewVersion(filePath);
+
+			if (instantEnabled) {
+				try {
+					const source = openDoc ? openDoc.getText() : await fs.promises.readFile(filePath, 'utf8');
+					const preview = computeInstantPreview(filePath, source);
+					if (preview.supported || openDoc?.isDirty) {
+						previewManager.showInstant(filePath, preview, path.dirname(getPreviewSvgPath(filePath)));
+						if (isPreviewCurrent()) {
+							if (await isPreviewOutputStale(filePath, pdfPath)) {
+								void compileFile(filePath, false, false).then((result) => {
+									if (result?.success) {
+										return refreshOpenPreview(filePath, result);
+									}
+								});
+							} else {
+								void showLivePreview(filePath, pdfPath, false, isPreviewCurrent);
+							}
+						}
+						return;
+					}
+				} catch {
+					// Fall back to standard Asymptote compilation preview.
+				}
 			}
-			await showLivePreview(filePath, pdfPath, true);
+
+			if (await isPreviewOutputStale(filePath, pdfPath)) {
+				const result = await compileFile(filePath);
+				if (result?.success) {
+					await showLivePreview(filePath, result.pdfPath, true, result.isPreviewCurrent);
+				}
+			} else {
+				await showLivePreview(filePath, pdfPath, true, isPreviewCurrent);
+			}
 		})
 	);
 
@@ -235,7 +272,13 @@ export function activate(context: vscode.ExtensionContext) {
 	};
 	context.subscriptions.push(
 		vscode.workspace.onDidOpenTextDocument(refreshSourceLint),
-		vscode.workspace.onDidChangeTextDocument(event => refreshSourceLint(event.document))
+		vscode.workspace.onDidChangeTextDocument((event) => {
+			refreshSourceLint(event.document);
+			if (event.contentChanges.length > 0 && isTsqxFile(event.document)) {
+				previewManager.invalidateExact(event.document.uri.fsPath);
+			}
+			scheduleInstantPreview(event.document);
+		})
 	);
 	for (const doc of vscode.workspace.textDocuments) {
 		refreshSourceLint(doc);
@@ -257,7 +300,7 @@ export function activate(context: vscode.ExtensionContext) {
 				compileDebounceTimers.delete(filePath);
 				const result = await compileFile(filePath, true);
 				if (result && result.success) {
-					await refreshOpenPreview(filePath, result.pdfPath);
+					await refreshOpenPreview(filePath, result);
 				}
 			}, autoCompileDelay);
 			compileDebounceTimers.set(filePath, timer);
@@ -270,6 +313,11 @@ export function activate(context: vscode.ExtensionContext) {
 			if (e.affectsConfiguration('tsqx')) {
 				updateStatusBar();
 				settingsView.refresh();
+				for (const doc of vscode.workspace.textDocuments) {
+					if (isTsqxFile(doc) && previewManager.isOpen(doc.uri.fsPath)) {
+						scheduleInstantPreview(doc, 0);
+					}
+				}
 			}
 		})
 	);
@@ -337,7 +385,22 @@ async function compileFile(filePath: string, rerunIfBusy = false, notifyUser = t
 	);
 }
 
-async function performCompile(filePath: string, notifyUser: boolean): Promise<CompilationResult | undefined> {
+function findOpenSource(filePath: string): vscode.TextDocument | undefined {
+	return vscode.workspace.textDocuments.find(doc => doc.uri.fsPath === filePath);
+}
+
+function capturePreviewVersion(filePath: string): () => boolean {
+	const doc = findOpenSource(filePath);
+	const version = doc?.version;
+	const wasDirty = doc?.isDirty;
+	return () => {
+		const current = findOpenSource(filePath);
+		return !wasDirty && current === doc && current?.version === version && !current?.isDirty;
+	};
+}
+
+async function performCompile(filePath: string, notifyUser: boolean): Promise<PreviewCompilationResult | undefined> {
+	const isPreviewCurrent = capturePreviewVersion(filePath);
 	activeCompiles.add(filePath);
 	updateStatusBar('compiling');
 	outputChannel.appendLine(`Compiling: ${filePath}`);
@@ -369,6 +432,7 @@ async function performCompile(filePath: string, notifyUser: boolean): Promise<Co
 			scale,
 			ldgeoPath,
 			workspaceRoot,
+			sourceText,
 		});
 
 		const diagnosticEntries = createDiagnosticEntries(filePath, result, sourceText);
@@ -377,16 +441,21 @@ async function performCompile(filePath: string, notifyUser: boolean): Promise<Co
 		}
 
 		if (result.success) {
+			if (sourceText !== undefined) {
+				compiledPreviewSourceHashes.set(result.pdfPath, previewSourceHash(sourceText));
+			}
 			finalState = 'success';
 			const themeTag = result.theme && result.theme !== 'none' ? ` [theme: ${result.theme}]` : '';
 			outputChannel.appendLine(`✓ Compiled successfully in ${result.durationMs}ms${themeTag} → ${result.pdfPath}`);
 		} else {
 			updateStatusBar('error');
 			// Keep the last successful diagram visible, but mark it as stale.
-			previewManager.showError(
-				filePath,
-				'Compilation failed — showing the previous successful preview. Check Problems or Compiler Output.'
-			);
+			if (isPreviewCurrent()) {
+				previewManager.showError(
+					filePath,
+					'Compilation failed — showing the previous successful preview. Check Problems or Compiler Output.'
+				);
+			}
 			outputChannel.appendLine(`✗ Compilation failed`);
 			for (const err of result.errors) {
 				outputChannel.appendLine(`  Error: ${err}`);
@@ -407,12 +476,14 @@ async function performCompile(filePath: string, notifyUser: boolean): Promise<Co
 			outputChannel.appendLine(`  Warning: ${warn}`);
 		}
 
-		return result;
+		return { ...result, isPreviewCurrent };
 	} catch (e: any) {
-		previewManager.showError(
-			filePath,
-			'Compilation failed — showing the previous successful preview. Check Compiler Output.'
-		);
+		if (isPreviewCurrent()) {
+			previewManager.showError(
+				filePath,
+				'Compilation failed — showing the previous successful preview. Check Compiler Output.'
+			);
+		}
 		outputChannel.appendLine(`✗ Unexpected error: ${e.message}`);
 		if (notifyUser) {
 			vscode.window.showErrorMessage(`TSQX error: ${e.message}`);
@@ -459,7 +530,7 @@ async function compileWorkspace(): Promise<void> {
 			const result = await compileFile(file.fsPath, false, false);
 			if (result?.success) {
 				succeeded += 1;
-				await refreshOpenPreview(file.fsPath, result.pdfPath);
+				await refreshOpenPreview(file.fsPath, result);
 			} else {
 				failed += 1;
 			}
@@ -643,7 +714,7 @@ async function selectDiagramTheme(settingsView: TsqxSidebarProvider): Promise<vo
 		const filePath = editor.document.uri.fsPath;
 		const result = await compileFile(filePath);
 		if (result?.success) {
-			await refreshOpenPreview(filePath, result.pdfPath);
+			await refreshOpenPreview(filePath, result);
 		}
 	}
 }
@@ -890,16 +961,49 @@ function openPdfPreview(pdfPath: string) {
 	);
 }
 
-async function showLivePreview(sourcePath: string, pdfPath: string, reveal: boolean): Promise<void> {
+function previewSourceHash(source: string): string {
+	return crypto.createHash('sha256').update(source).digest('hex');
+}
+
+async function isPreviewOutputStale(sourcePath: string, pdfPath: string): Promise<boolean> {
+	if (await isOutputStale(sourcePath, pdfPath)) {
+		return true;
+	}
+	const compiledHash = compiledPreviewSourceHashes.get(pdfPath);
+	if (compiledHash === undefined) {
+		return false;
+	}
+	const source = await fs.promises.readFile(sourcePath, 'utf8').catch(() => undefined);
+	return source === undefined || previewSourceHash(source) !== compiledHash;
+}
+
+async function showLivePreview(
+	sourcePath: string,
+	pdfPath: string,
+	reveal: boolean,
+	isPreviewCurrent: () => boolean
+): Promise<void> {
+	if (!isPreviewCurrent()) { return; }
 	const svgPath = getPreviewSvgPath(sourcePath);
 	try {
-		await convertPdf(pdfPath, svgPath, 'svg', getConversionOptions(sourcePath));
+		await convertPdf(pdfPath, svgPath, 'svg', {
+			...getConversionOptions(sourcePath),
+			shouldPublish: isPreviewCurrent,
+		});
+		if (!isPreviewCurrent()) { return; }
+		const pendingInstant = instantPreviewDebounceTimers.get(sourcePath);
+		const currentDoc = findOpenSource(sourcePath);
+		if (pendingInstant && currentDoc) {
+			clearTimeout(pendingInstant);
+			refreshInstantPreview(currentDoc);
+		}
 		if (reveal) {
 			previewManager.show(sourcePath, svgPath);
 		} else {
 			previewManager.refresh(sourcePath, svgPath);
 		}
 	} catch (error) {
+		if (!isPreviewCurrent()) { return; }
 		const message = `Live preview conversion failed: ${formatError(error)}`;
 		outputChannel.appendLine(`✗ ${message}`);
 		if (previewManager.isOpen(sourcePath)) {
@@ -918,9 +1022,9 @@ async function showLivePreview(sourcePath: string, pdfPath: string, reveal: bool
 	}
 }
 
-async function refreshOpenPreview(sourcePath: string, pdfPath: string): Promise<void> {
+async function refreshOpenPreview(sourcePath: string, result: PreviewCompilationResult): Promise<void> {
 	if (previewManager.isOpen(sourcePath)) {
-		await showLivePreview(sourcePath, pdfPath, false);
+		await showLivePreview(sourcePath, result.pdfPath, false, result.isPreviewCurrent);
 	}
 }
 
@@ -1051,11 +1155,52 @@ function updateStatusBarVisibility(editor?: vscode.TextEditor): void {
 	}
 }
 
+function computeInstantPreview(filePath: string, source: string): InstantPreviewResult {
+	const fileUri = vscode.Uri.file(filePath);
+	const config = getConfig(fileUri);
+	const themeSetting = normalizeThemeSetting(config.get<string>('theme', 'auto'));
+	const workspaceRoot = vscode.workspace.getWorkspaceFolder(fileUri)?.uri.fsPath;
+	const theme = resolveEffectiveTheme(themeSetting, source, filePath, workspaceRoot);
+	const extraArgs = normalizeExtraArgs(config.get<unknown>('extraTsqxArgs', ['-p']));
+	const parsedArgs = parseTranspilerArgs(extraArgs);
+	return renderInstantPreview(source, {
+		theme,
+		softLabel: Boolean(parsedArgs.softLabel),
+	});
+}
+
+function scheduleInstantPreview(doc: vscode.TextDocument, delayMs = 40): void {
+	if (!isTsqxFile(doc)) { return; }
+	const filePath = doc.uri.fsPath;
+	if (!previewManager.isOpen(filePath)) { return; }
+	if (!getConfig(doc.uri).get<boolean>('instantLivePreview', true)) { return; }
+
+	const existing = instantPreviewDebounceTimers.get(filePath);
+	if (existing) {
+		clearTimeout(existing);
+	}
+	const timer = setTimeout(() => refreshInstantPreview(doc), delayMs);
+	instantPreviewDebounceTimers.set(filePath, timer);
+}
+
+function refreshInstantPreview(doc: vscode.TextDocument): void {
+	const filePath = doc.uri.fsPath;
+	instantPreviewDebounceTimers.delete(filePath);
+	const currentDoc = findOpenSource(filePath) ?? doc;
+	if (!previewManager.isOpen(filePath)) { return; }
+	const preview = computeInstantPreview(filePath, currentDoc.getText());
+	previewManager.refreshInstant(filePath, preview);
+}
+
 export function deactivate() {
 	for (const timer of compileDebounceTimers.values()) {
 		clearTimeout(timer);
 	}
 	compileDebounceTimers.clear();
+	for (const timer of instantPreviewDebounceTimers.values()) {
+		clearTimeout(timer);
+	}
+	instantPreviewDebounceTimers.clear();
 	if (statusResetTimer) {
 		clearTimeout(statusResetTimer);
 	}

@@ -373,11 +373,11 @@
         "tsqx.transpilerBackend": {
           "type": "string",
           "enum": [
-            "python",
-            "typescript"
+            "typescript",
+            "python"
           ],
-          "default": "python",
-          "description": "Select the upstream Python CLI or experimental built-in TSQX v1.0.0-compatible TypeScript transpiler. Asymptote is still required."
+          "default": "typescript",
+          "description": "Use the built-in TSQX v1.0.0-compatible TypeScript transpiler (default, no Python required) or the external upstream Python CLI. Asymptote is still required."
         },
         "tsqx.tsqxPath": {
           "type": "string",

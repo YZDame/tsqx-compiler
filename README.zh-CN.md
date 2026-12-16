@@ -58,7 +58,7 @@
 
 | 工具 | 安装方式 |
 |------|---------|
-| **tsqx**（仅 Python 后端） | `pip install tsqx`（上游发行包）；若需可编辑安装，请先克隆 [vEnhance/tsqx](https://github.com/vEnhance/tsqx)，再在**上游仓库**执行 `pip install -e .` |
+| **tsqx**（可选，仅 Python 后端） | 使用 Python 后端或 `auto` 回退到 Python 时需要：`pip install tsqx`（上游发行包）；若需可编辑安装，请先克隆 [vEnhance/tsqx](https://github.com/vEnhance/tsqx)，再在**上游仓库**执行 `pip install -e .` |
 | **Asymptote** | `brew install asymptote` (macOS) / `apt install asymptote` (Linux) / [Windows 安装程序](https://asymptote.sourceforge.io/) |
 | **Poppler** | `brew install poppler`（macOS）/ `apt install poppler-utils`（Linux）；持久预览和 SVG/PNG 导出需要 |
 | **VS Code** | ≥ 1.109.0 |
@@ -78,7 +78,7 @@
 | TSQX: 诊断工具链 | — | 检查 `tsqx` / `asy` 命令、版本和当前扩展设置 |
 | TSQX: 显示编译器输出 | — | 打开详细编译日志 |
 | TSQX: 运行首次使用设置 | — | 检查工具并设置输出位置和自动编译行为 |
-| TSQX: 编译工作区中的所有文件 | — | 编译工作区内全部 `.tsqx` 文件 |
+| TSQX: 编译工作区中的所有文件 | — | 并行编译工作区中的 `.tsqx` 文件，复用可用的缓存产物，并支持进度显示与取消 |
 | TSQX: 清理生成产物 | — | 确认后删除当前文件生成的 ASY 和 PDF |
 | TSQX: 从模板新建图形 | — | 选择已核对的作图模板并创建具名 `.tsqx` 文件 |
 | TSQX: 切换保存时自动编译 | — | 启用/禁用自动编译 |
@@ -91,7 +91,7 @@
   "tsqx.autoCompileOnSave": true,      // 保存时自动编译（默认：true）
   "tsqx.autoCompileDelay": 0,          // 保存后自动编译前的延迟（毫秒，0 表示保存即刻编译）
   "tsqx.compilationTimeout": 30,       // 每次编译的最大秒数
-  "tsqx.transpilerBackend": "auto",    // "auto"（默认内置 TS，自定义参数回退 Python）/ "typescript" / "python"
+  "tsqx.transpilerBackend": "typescript", // 内置 TS（默认）/ "auto"（可回退 Python）/ "python"
   "tsqx.livePreviewOnType": true,      // 即时预览使用原生渲染器
   "tsqx.pdfEngine": "asymptote",       // 正式 PDF 引擎："asymptote"（常驻温热 worker + 缓存）/ "fast"（直出 PDF 1.4）
   "tsqx.tsqxPath": "tsqx",             // tsqx 可执行文件路径（仅 Python 后端使用）
@@ -109,7 +109,7 @@
 
 例如，使用 `["-p", "-s", "200"]` 传入尺寸参数。旧版字符串配置仍然兼容。扩展会直接启动命令，不经过 shell。
 
-当 `tsqx.transpilerBackend` 为默认的 `auto` 时，标准参数（`-p`/`--pre`、`-b`/`--soft-label`、`-t`/`--terse`、`-s`/`--size`，含 `-pts5cm` 等紧凑写法）会直接走进程内 TypeScript 转译器（零 Python 启动开销），遇到自定义上游 CLI 参数时自动无感回退至 Python `tsqx`。版权信息见[第三方声明](THIRD_PARTY_NOTICES.md)。
+默认使用内置 TypeScript 转译器。在 `auto` 模式下，标准参数（`-p`/`--pre`、`-b`/`--soft-label`、`-t`/`--terse`、`-s`/`--size`，含 `-pts5cm` 等紧凑写法）会直接走进程内 TypeScript 转译器（零 Python 启动开销），遇到自定义上游 CLI 参数时自动无感回退至 Python `tsqx`。版权信息见[第三方声明](THIRD_PARTY_NOTICES.md)。
 
 当 `tsqx.theme` 为 `auto` 时，扩展会先向上查找目录中的 `.tsqxrc.json`（`"theme"` 字段）或 `project.yaml`（`tsqx_theme:` 字段）；未配置时，若检测到源码使用了 `given`/`aux`/`key`/`fill1` 等语义令牌或 `otherPt`/`check_perp` 等 `ldgeo` 函数，则自动以 `classic` 主题编译期注入（`.tsqx` 源码保持零样板）。
 

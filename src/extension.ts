@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as crypto from 'crypto';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
@@ -15,6 +16,7 @@ import {
 	shouldUseTypescriptTranspiler,
 	TranspilerBackendSetting,
 	transpileTsqxFile,
+	runWithConcurrency,
 } from './compiler';
 import { parseTranspilerArgs, transpileTsqx } from './transpiler';
 import { createDiagnosticEntries, createSourceLintDiagnostics } from './diagnostics';
@@ -73,19 +75,21 @@ function getAutoCompileDelay(uri?: vscode.Uri): number {
 }
 
 function getTranspilerBackend(config: vscode.WorkspaceConfiguration): TranspilerBackendSetting {
-	const value = config.get<string>('transpilerBackend', 'auto');
-	return value === 'python' || value === 'typescript' ? value : 'auto';
+	const value = config.get<string>('transpilerBackend', 'typescript');
+	return value === 'python' || value === 'auto' ? value : 'typescript';
 }
 
 function getPdfEngine(config: vscode.WorkspaceConfiguration): PdfEngineSetting {
 	return config.get<string>('pdfEngine', 'asymptote') === 'fast' ? 'fast' : 'asymptote';
 }
 
-function getWarmWorker(uri?: vscode.Uri): WarmAsyWorker {
-	const config = getConfig(uri);
-	const asyPath = config.get<string>('asyPath', 'asy');
-	const customLdgeo = config.get<string>('customLdgeoPath', '').trim();
-	const ldgeoPath = customLdgeo || DEFAULT_LDGEO_PATH;
+function getWarmWorker(asyPath: string, ldgeoPath: string): WarmAsyWorker | undefined {
+	const config = getConfig();
+	const defaultAsyPath = config.get<string>('asyPath', 'asy');
+	const defaultLdgeoPath = config.get<string>('customLdgeoPath', '').trim() || DEFAULT_LDGEO_PATH;
+	if (asyPath !== defaultAsyPath || ldgeoPath !== defaultLdgeoPath) {
+		return undefined;
+	}
 	warmAsyWorker.updateConfig({ asyPath, ldgeoPath });
 	return warmAsyWorker;
 }
@@ -484,10 +488,20 @@ function getConfiguredOutputDirectory(tsqxFilePath: string): string {
 }
 
 /** Compile a TSQX file and return the result */
-async function compileFile(filePath: string, rerunIfBusy = false, notifyUser = true) {
+async function compileFile(
+	filePath: string,
+	rerunIfBusy = false,
+	notifyUser = true,
+	externalSignal?: AbortSignal
+) {
 	return compileCoordinator.run(
 		filePath,
-		() => performCompile(filePath, notifyUser),
+		coordinatorSignal => {
+			const signal = externalSignal
+				? AbortSignal.any([coordinatorSignal, externalSignal])
+				: coordinatorSignal;
+			return performCompile(filePath, notifyUser, signal);
+		},
 		rerunIfBusy
 	);
 }
@@ -506,7 +520,11 @@ function capturePreviewVersion(filePath: string): () => boolean {
 	};
 }
 
-async function performCompile(filePath: string, notifyUser: boolean): Promise<PreviewCompilationResult | undefined> {
+async function performCompile(
+	filePath: string,
+	notifyUser: boolean,
+	signal?: AbortSignal
+): Promise<PreviewCompilationResult | undefined> {
 	const isPreviewCurrent = capturePreviewVersion(filePath);
 	activeCompiles.add(filePath);
 	updateStatusBar('compiling');
@@ -541,10 +559,17 @@ async function performCompile(filePath: string, notifyUser: boolean): Promise<Pr
 			workspaceRoot,
 			useThemeCache: true,
 			artifactCache,
-			warmWorker: getWarmWorker(fileUri),
+			warmWorker: getWarmWorker(asyPath, ldgeoPath),
 			pdfEngine: getPdfEngine(config),
+			signal,
 			sourceText,
 		});
+
+		if (result.cancelled) {
+			finalState = 'success';
+			outputChannel.appendLine(`↺ Cancelled superseded compilation: ${filePath}`);
+			return { ...result, isPreviewCurrent };
+		}
 
 		const diagnosticEntries = createDiagnosticEntries(filePath, result, sourceText);
 		for (const [targetPath, diagnostics] of diagnosticEntries) {
@@ -624,6 +649,7 @@ async function compileWorkspace(): Promise<void> {
 	const startedAt = Date.now();
 	let succeeded = 0;
 	let cachedCount = 0;
+	const concurrency = Math.max(1, Math.min(os.cpus().length || 2, 4));
 	let failed = 0;
 	let cancelled = false;
 
@@ -632,159 +658,173 @@ async function compileWorkspace(): Promise<void> {
 		title: 'Compiling TSQX workspace',
 		cancellable: true,
 	}, async (progress, token) => {
-		interface PreparedEntry {
-			file: vscode.Uri;
-			filePath: string;
-			pdfPath: string;
-			asyPath: string;
-			asySource: string;
-			theme: ReturnType<typeof normalizeThemeSetting> extends infer _ ? import('./themes').TsqxThemePreset : never;
-			cacheKey: string;
-			sourceHash: string;
-			isPreviewCurrent: () => boolean;
-		}
-
-		const uncachedEntries: PreparedEntry[] = [];
-		const fallbackFiles: vscode.Uri[] = [];
-		const baseConfig = getConfig();
-		const asyPath = baseConfig.get<string>('asyPath', 'asy');
-		const timeoutMs = baseConfig.get<number>('compilationTimeout', 30) * 1000;
-		const ldgeoPath = baseConfig.get<string>('customLdgeoPath', '').trim() || DEFAULT_LDGEO_PATH;
-
-		// Phase A: Fast in-process transpile + Tier 0 cache materialization
-		for (const file of files) {
-			if (token.isCancellationRequested) {
-				cancelled = true;
-				break;
-			}
-			const filePath = file.fsPath;
-			const config = getConfig(file);
-			const outputDirectory = getConfiguredOutputDirectory(filePath);
-			const { asyPath, pdfPath } = getOutputPaths(filePath, outputDirectory);
-			const fileLdgeoPath = config.get<string>('customLdgeoPath', '').trim() || DEFAULT_LDGEO_PATH;
-			const isPreviewCurrent = capturePreviewVersion(filePath);
-			const sourceText = await fs.promises.readFile(filePath, 'utf8').catch(() => undefined);
-			if (sourceText === undefined) {
-				fallbackFiles.push(file);
-				continue;
-			}
-			const sourceHash = previewSourceHash(sourceText);
-			const transpiled = await transpileTsqxFile(filePath, {
-				sourceText,
-				timeout: config.get<number>('compilationTimeout', 30),
-				tsqxPath: config.get<string>('tsqxPath', 'tsqx'),
-				transpilerBackend: getTranspilerBackend(config),
-				extraArgs: normalizeExtraArgs(config.get<unknown>('extraTsqxArgs', ['-p'])),
-				outputDirectory,
-				theme: normalizeThemeSetting(config.get<string>('theme', 'auto')),
-				scale: normalizeScaleSetting(config.get<string>('scale', 'default')),
-				ldgeoPath: fileLdgeoPath,
-				workspaceRoot: vscode.workspace.getWorkspaceFolder(file)?.uri.fsPath,
-				useThemeCache: true,
-			});
-
-			if (!transpiled.success || !transpiled.asySource || transpiled.needsSourceDirectory) {
-				fallbackFiles.push(file);
-				continue;
+		const workspaceAbort = new AbortController();
+		const cancelSub = token.onCancellationRequested(() => workspaceAbort.abort());
+		try {
+			interface PreparedEntry {
+				file: vscode.Uri;
+				filePath: string;
+				pdfPath: string;
+				asyPath: string;
+				asySource: string;
+				theme: ReturnType<typeof normalizeThemeSetting> extends infer _ ? import('./themes').TsqxThemePreset : never;
+				cacheKey: string;
+				sourceHash: string;
+				isPreviewCurrent: () => boolean;
 			}
 
-			const ldgeoHash = transpiled.theme !== 'none' && fs.existsSync(fileLdgeoPath)
-				? readLdgeoCached(fileLdgeoPath).sha256
-				: 'none';
-			const cacheKey = computeArtifactCacheKey({
-				asySource: transpiled.asySource,
-				theme: transpiled.theme,
-				ldgeoHash,
-				standalone: false,
-			});
+			const uncachedEntries: PreparedEntry[] = [];
+			const fallbackFiles: vscode.Uri[] = [];
+			const baseConfig = getConfig();
+			const asyPath = baseConfig.get<string>('asyPath', 'asy');
+			const timeoutMs = baseConfig.get<number>('compilationTimeout', 30) * 1000;
+			const ldgeoPath = baseConfig.get<string>('customLdgeoPath', '').trim() || DEFAULT_LDGEO_PATH;
 
-			if (await artifactCache.materializePdf(cacheKey, pdfPath)) {
-				succeeded += 1;
-				cachedCount += 1;
-				diagnosticCollection.delete(vscode.Uri.file(asyPath));
-				compiledPreviewSourceHashes.set(pdfPath, sourceHash);
-				await refreshOpenPreview(filePath, { pdfPath, cacheKey, isPreviewCurrent });
-				progress.report({
-					message: `${vscode.workspace.asRelativePath(file)} (cached)`,
-					increment: 100 / files.length,
+			// Phase A: Fast in-process transpile + Tier 0 cache materialization
+			for (const file of files) {
+				if (token.isCancellationRequested) {
+					break;
+				}
+				const filePath = file.fsPath;
+				const config = getConfig(file);
+				if (getPdfEngine(config) === 'fast') {
+					fallbackFiles.push(file);
+					continue;
+				}
+				const outputDirectory = getConfiguredOutputDirectory(filePath);
+				const { asyPath, pdfPath } = getOutputPaths(filePath, outputDirectory);
+				const fileLdgeoPath = config.get<string>('customLdgeoPath', '').trim() || DEFAULT_LDGEO_PATH;
+				const isPreviewCurrent = capturePreviewVersion(filePath);
+				const sourceText = await fs.promises.readFile(filePath, 'utf8').catch(() => undefined);
+				if (sourceText === undefined) {
+					fallbackFiles.push(file);
+					continue;
+				}
+				const sourceHash = previewSourceHash(sourceText);
+				const transpiled = await transpileTsqxFile(filePath, {
+					sourceText,
+					timeout: config.get<number>('compilationTimeout', 30),
+					tsqxPath: config.get<string>('tsqxPath', 'tsqx'),
+					transpilerBackend: getTranspilerBackend(config),
+					extraArgs: normalizeExtraArgs(config.get<unknown>('extraTsqxArgs', ['-p'])),
+					outputDirectory,
+					theme: normalizeThemeSetting(config.get<string>('theme', 'auto')),
+					scale: normalizeScaleSetting(config.get<string>('scale', 'default')),
+					ldgeoPath: fileLdgeoPath,
+					workspaceRoot: vscode.workspace.getWorkspaceFolder(file)?.uri.fsPath,
+					useThemeCache: true,
+					signal: workspaceAbort.signal,
 				});
-			} else if (fileLdgeoPath === ldgeoPath && config.get<string>('asyPath', 'asy') === asyPath) {
-				uncachedEntries.push({
-					file,
-					filePath,
-					pdfPath,
-					asyPath,
+
+				if (token.isCancellationRequested) {
+					break;
+				}
+				if (!transpiled.success || !transpiled.asySource || transpiled.needsSourceDirectory) {
+					fallbackFiles.push(file);
+					continue;
+				}
+
+				const ldgeoHash = transpiled.theme !== 'none' && fs.existsSync(fileLdgeoPath)
+					? readLdgeoCached(fileLdgeoPath).sha256
+					: 'none';
+				const cacheKey = computeArtifactCacheKey({
 					asySource: transpiled.asySource,
 					theme: transpiled.theme,
-					cacheKey,
-					sourceHash,
-					isPreviewCurrent,
+					ldgeoHash,
+					standalone: false,
 				});
-			} else {
-				fallbackFiles.push(file);
-			}
-		}
 
-		// Phase B: Parallel multi-core batched Asymptote compilation for uncached entries
-		if (!cancelled && uncachedEntries.length > 0) {
-			const entryById = new Map(uncachedEntries.map(entry => [entry.filePath, entry]));
-			const batchJobs: BatchCompileJob[] = uncachedEntries.map(entry => ({
-				id: entry.filePath,
-				asySource: entry.asySource,
-				targetPdfPath: entry.pdfPath,
-				theme: entry.theme,
-			}));
-
-			const { succeededIds, failedIds } = await compileBatchWithAsyPool(batchJobs, {
-				asyPath,
-				ldgeoPath,
-				timeoutMs,
-				isCancelled: () => token.isCancellationRequested,
-				onJobDone: (id) => {
-					const entry = entryById.get(id);
-					if (entry) {
-						progress.report({
-							message: vscode.workspace.asRelativePath(entry.file),
-							increment: 100 / files.length,
-						});
-					}
-				},
-			});
-
-			for (const id of succeededIds) {
-				const entry = entryById.get(id)!;
-				succeeded += 1;
-				diagnosticCollection.delete(vscode.Uri.file(entry.asyPath));
-				await artifactCache.putPdf(entry.cacheKey, entry.pdfPath).catch(() => undefined);
-				compiledPreviewSourceHashes.set(entry.pdfPath, entry.sourceHash);
-				await refreshOpenPreview(entry.filePath, entry);
-			}
-
-			for (const id of failedIds) {
-				const entry = entryById.get(id);
-				if (entry) {
-					fallbackFiles.push(entry.file);
+				if (await artifactCache.materializePdf(cacheKey, pdfPath)) {
+					succeeded += 1;
+					cachedCount += 1;
+					diagnosticCollection.delete(vscode.Uri.file(asyPath));
+					compiledPreviewSourceHashes.set(pdfPath, sourceHash);
+					await refreshOpenPreview(filePath, { pdfPath, cacheKey, isPreviewCurrent });
+					progress.report({
+						message: `${vscode.workspace.asRelativePath(file)} (cached)`,
+						increment: 100 / files.length,
+					});
+				} else if (fileLdgeoPath === ldgeoPath && config.get<string>('asyPath', 'asy') === asyPath) {
+					uncachedEntries.push({
+						file,
+						filePath,
+						pdfPath,
+						asyPath,
+						asySource: transpiled.asySource,
+						theme: transpiled.theme,
+						cacheKey,
+						sourceHash,
+						isPreviewCurrent,
+					});
+				} else {
+					fallbackFiles.push(file);
 				}
 			}
-		}
 
-		// Phase C: Isolated per-file fallback for failed slices or custom-configured files
-		for (const file of fallbackFiles) {
-			if (token.isCancellationRequested) {
-				cancelled = true;
-				break;
+			// Phase B: Parallel multi-core batched Asymptote compilation for uncached entries
+			if (!token.isCancellationRequested && uncachedEntries.length > 0) {
+				const entryById = new Map(uncachedEntries.map(entry => [entry.filePath, entry]));
+				const batchJobs: BatchCompileJob[] = uncachedEntries.map(entry => ({
+					id: entry.filePath,
+					asySource: entry.asySource,
+					targetPdfPath: entry.pdfPath,
+					theme: entry.theme,
+				}));
+
+				const { succeededIds, failedIds } = await compileBatchWithAsyPool(batchJobs, {
+					asyPath,
+					ldgeoPath,
+					timeoutMs,
+					maxWorkers: concurrency,
+					isCancelled: () => token.isCancellationRequested,
+					onJobDone: (id) => {
+						const entry = entryById.get(id);
+						if (entry) {
+							progress.report({
+								message: vscode.workspace.asRelativePath(entry.file),
+								increment: 100 / files.length,
+							});
+						}
+					},
+				});
+
+				for (const id of succeededIds) {
+					const entry = entryById.get(id)!;
+					succeeded += 1;
+					diagnosticCollection.delete(vscode.Uri.file(entry.asyPath));
+					await artifactCache.putPdf(entry.cacheKey, entry.pdfPath).catch(() => undefined);
+					compiledPreviewSourceHashes.set(entry.pdfPath, entry.sourceHash);
+					await refreshOpenPreview(entry.filePath, entry);
+				}
+
+				for (const id of failedIds) {
+					const entry = entryById.get(id);
+					if (entry) {
+						fallbackFiles.push(entry.file);
+					}
+				}
 			}
-			progress.report({
-				message: vscode.workspace.asRelativePath(file),
-				increment: 100 / files.length,
-			});
-			const result = await compileFile(file.fsPath, false, false);
-			if (result?.success) {
-				succeeded += 1;
-				await refreshOpenPreview(file.fsPath, result);
-			} else {
-				failed += 1;
-			}
+
+			// Phase C: Isolated per-file fallback for failed slices or custom-configured files
+			await runWithConcurrency(fallbackFiles, concurrency, async file => {
+				progress.report({
+					message: vscode.workspace.asRelativePath(file),
+					increment: 100 / files.length,
+				});
+				const result = await compileFile(file.fsPath, false, false, workspaceAbort.signal);
+				if (result?.cancelled) {
+					return;
+				}
+				if (result?.success) {
+					succeeded += 1;
+					await refreshOpenPreview(file.fsPath, result);
+				} else {
+					failed += 1;
+				}
+			}, () => token.isCancellationRequested);
+		} finally {
+			cancelSub.dispose();
+			cancelled = token.isCancellationRequested;
 		}
 	});
 

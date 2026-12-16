@@ -58,7 +58,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
 
 | Tool | Install |
 |------|---------|
-| **tsqx** (Python backend only) | `pip install tsqx` (upstream package); for editable installation clone [vEnhance/tsqx](https://github.com/vEnhance/tsqx), then run `pip install -e .` **there** |
+| **tsqx** (optional, Python backend only) | Needed for the Python backend or when `auto` falls back to it: `pip install tsqx` (upstream package); for editable installation clone [vEnhance/tsqx](https://github.com/vEnhance/tsqx), then run `pip install -e .` **there** |
 | **Asymptote** | `brew install asymptote` (macOS) / `apt install asymptote` (Linux) / [Windows installer](https://asymptote.sourceforge.io/) |
 | **Poppler** | `brew install poppler` (macOS) / `apt install poppler-utils` (Linux); required for persistent preview and SVG/PNG export |
 | **VS Code** | ≥ 1.109.0 |
@@ -78,7 +78,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
 | TSQX: Diagnose Toolchain | — | Check `tsqx` / `asy` commands, versions, and current extension settings |
 | TSQX: Show Compiler Output | — | Open detailed compiler logs |
 | TSQX: Run First-Use Setup | — | Check tools and configure output and auto-compile behavior |
-| TSQX: Compile All Files in Workspace | — | Compile every `.tsqx` file in the workspace |
+| TSQX: Compile All Files in Workspace | — | Compile `.tsqx` files in parallel and reuse cached artifacts, with progress, cancellation, and summary |
 | TSQX: Clean Generated Artifacts | — | Delete the current file's generated ASY and PDF after confirmation |
 | TSQX: New Figure from Template | — | Choose a verified construction template and create a named `.tsqx` file |
 | TSQX: Toggle Auto Compile on Save | — | Enable / disable auto-compile |
@@ -91,7 +91,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
   "tsqx.autoCompileOnSave": true,      // auto-compile on save (default: true)
   "tsqx.autoCompileDelay": 0,          // delay in ms before auto-compile after save (0 = immediate)
   "tsqx.compilationTimeout": 30,       // max seconds per compilation
-  "tsqx.transpilerBackend": "auto",    // "auto" (built-in TS, fallback Python) / "typescript" / "python"
+  "tsqx.transpilerBackend": "typescript", // built-in TS (default) / "auto" (Python fallback) / "python"
   "tsqx.livePreviewOnType": true,      // use the native renderer for instant previews
   "tsqx.pdfEngine": "asymptote",       // formal PDF engine: "asymptote" (warm worker + cache) / "fast" (direct PDF 1.4)
   "tsqx.tsqxPath": "tsqx",             // path to tsqx executable (when using Python backend)
@@ -109,7 +109,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
 
 For example, use `["-p", "-s", "200"]` to pass a size. Legacy string values remain supported. Commands are executed directly without a shell.
 
-With `"tsqx.transpilerBackend": "auto"` (default), the extension uses the built-in in-process TSQX v1.0.0 TypeScript transpiler for standard arguments (`-p`/`--pre`, `-b`/`--soft-label`, `-t`/`--terse`, `-s`/`--size`, including compact forms like `-pts5cm`) with zero Python startup overhead, and falls back automatically to the Python CLI whenever custom arguments are passed. See [third-party notices](THIRD_PARTY_NOTICES.md) for attribution.
+The built-in TypeScript transpiler is the default. In `auto` mode, the extension uses the built-in in-process TSQX v1.0.0 TypeScript transpiler for standard arguments (`-p`/`--pre`, `-b`/`--soft-label`, `-t`/`--terse`, `-s`/`--size`, including compact forms like `-pts5cm`) with zero Python startup overhead, and falls back automatically to the Python CLI whenever custom arguments are passed. See [third-party notices](THIRD_PARTY_NOTICES.md) for attribution.
 
 With `"tsqx.theme": "auto"`, the extension first checks ancestor `.tsqxrc.json` (`theme`) and `project.yaml` (`tsqx_theme`) files; otherwise it activates `classic` automatically whenever semantic tokens (`given`, `aux`, `key`, `fill1`, ...) or `ldgeo.asy` helpers (`otherPt`, `check_perp`, ...) appear in the `.tsqx` source (keeping `.tsqx` files zero-boilerplate).
 

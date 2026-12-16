@@ -17,6 +17,7 @@ export interface WarmAsyCompileRequest {
   targetPdfPath: string;
   theme: TsqxThemePreset;
   timeoutMs: number;
+  signal?: AbortSignal;
 }
 
 export interface WarmAsyCompileResult {
@@ -165,6 +166,7 @@ export class WarmAsyWorker {
     request: WarmAsyCompileRequest,
     spec: WarmJobSpec
   ): Promise<WarmAsyCompileResult> {
+    request.signal?.throwIfAborted();
     this.clearIdleTimer();
     const maxJobs = this.config.maxJobsBeforeRecycle ?? 150;
     if (this.jobsCompleted >= maxJobs) {
@@ -172,7 +174,7 @@ export class WarmAsyWorker {
     }
 
     try {
-      await this.ensureStarted(request.timeoutMs);
+      await this.ensureStarted(request.timeoutMs, request.signal);
     } catch {
       await this.recycle();
       return { usedWarmWorker: false, stderr: '' };
@@ -196,7 +198,7 @@ export class WarmAsyWorker {
     const marker = `__TSQX_WARM_DONE_${seq}__`;
     this.stderrBuffer = '';
     try {
-      await this.sendAndWait(`include "${escapeAsyString(jobFile)}";\nwrite("${marker}");\n`, marker, request.timeoutMs);
+      await this.sendAndWait(`include "${escapeAsyString(jobFile)}";\nwrite("${marker}");\n`, marker, request.timeoutMs, request.signal);
       const stderr = this.remapStderr(this.stderrBuffer, jobFile, request.asyFilePath, headerLines.length, spec.bodyStartLine);
       const stat = await fs.promises.stat(outPdf).catch(() => undefined);
       if (!stat || stat.size === 0) {
@@ -221,7 +223,7 @@ export class WarmAsyWorker {
     }
   }
 
-  private async ensureStarted(timeoutMs: number): Promise<void> {
+  private async ensureStarted(timeoutMs: number, signal?: AbortSignal): Promise<void> {
     if (this.isAlive() && this.workDir) {
       return;
     }
@@ -305,15 +307,21 @@ export class WarmAsyWorker {
       }
     });
 
-    await this.sendAndWait(`include "${escapeAsyString(bootFile)}";\nwrite("__TSQX_WARM_BOOT__");\n`, '__TSQX_WARM_BOOT__', Math.min(timeoutMs, 15_000));
+    await this.sendAndWait(`include "${escapeAsyString(bootFile)}";\nwrite("__TSQX_WARM_BOOT__");\n`, '__TSQX_WARM_BOOT__', Math.min(timeoutMs, 15_000), signal);
   }
 
-  private sendAndWait(command: string, marker: string, timeoutMs: number): Promise<void> {
+  private sendAndWait(command: string, marker: string, timeoutMs: number, signal?: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
+      signal?.throwIfAborted();
       if (!this.proc || !this.isAlive()) {
         reject(new Error('Asymptote worker is not running'));
         return;
       }
+      const onAbort = () => this.activeReject?.(new Error('Asymptote worker aborted'));
+      const cleanup = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+      };
       const timer = setTimeout(() => {
         if (this.activeMarker === marker) {
           this.activeMarker = undefined;
@@ -322,19 +330,21 @@ export class WarmAsyWorker {
           const err = new Error(`Process timed out after ${timeoutMs}ms`) as Error & { timedOut?: boolean; stderr?: string };
           err.timedOut = true;
           err.stderr = this.stderrBuffer;
+          cleanup();
           reject(err);
         }
       }, timeoutMs);
 
       this.activeMarker = marker;
       this.activeResolve = () => {
-        clearTimeout(timer);
+        cleanup();
         resolve();
       };
       this.activeReject = (error: Error) => {
-        clearTimeout(timer);
+        cleanup();
         reject(error);
       };
+      signal?.addEventListener('abort', onAbort, { once: true });
       this.proc.stdin.write(command, (writeErr) => {
         if (writeErr && this.activeReject) {
           const r = this.activeReject;

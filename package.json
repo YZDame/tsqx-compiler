@@ -377,8 +377,8 @@
             "typescript",
             "python"
           ],
-          "default": "auto",
-          "description": "Transpiler backend: 'auto' uses the fast built-in TypeScript transpiler for standard flags and falls back to Python CLI for custom arguments."
+          "default": "typescript",
+          "description": "Use the built-in TypeScript transpiler (default), the upstream Python CLI, or 'auto' to fall back to Python for custom arguments."
         },
         "tsqx.tsqxPath": {
           "type": "string",

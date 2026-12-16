@@ -50,6 +50,7 @@ export interface CompilationResult {
   cacheHit?: boolean;
   cacheKey?: string;
   engine?: 'cache' | 'native' | 'asymptote-warm' | 'asymptote-cold';
+  cancelled?: boolean;
 }
 
 export interface CompileOptions {
@@ -64,6 +65,7 @@ export interface CompileOptions {
   ldgeoPath?: string;
   workspaceRoot?: string;
   standalone?: boolean;
+  signal?: AbortSignal;
   sourceText?: string;
   useThemeCache?: boolean;
   artifactCache?: ArtifactCache;
@@ -99,6 +101,7 @@ interface ProcessFailure extends Error {
   stderr?: string;
   exitCode?: number | null;
   timedOut?: boolean;
+  aborted?: boolean;
 }
 
 export function shouldUseTypescriptTranspiler(
@@ -170,7 +173,7 @@ export async function transpileTsqxFile(
       asySource = transpiled.asy;
       lineMap = transpiled.lineMap;
     } else {
-      const tsqxResult = await runProcess(options.tsqxPath, tsqxArgs, { cwd: dir, input: source, timeoutMs });
+      const tsqxResult = await runProcess(options.tsqxPath, tsqxArgs, { cwd: dir, input: source, timeoutMs, signal: options.signal });
       asySource = tsqxResult.stdout;
       stderr = tsqxResult.stderr;
     }
@@ -261,10 +264,15 @@ export async function compileTsqx(
   let source = '';
   let effectiveTsqxArgs: string[] = [];
   let cacheKey: string | undefined;
+  const cancelledResult = (): CompilationResult => ({
+    ...finishResult(false, asyFilePath, pdfPath, issues, startedAt, effectiveTheme),
+    cancelled: true,
+  });
   try {
     let tsqxResult: ProcessResult;
     const ldgeoPath = options.ldgeoPath || DEFAULT_LDGEO_PATH;
     try {
+      options.signal?.throwIfAborted();
       source = options.sourceText ?? await fs.promises.readFile(tsqxFilePath, 'utf8');
       effectiveTheme = resolveEffectiveTheme(
         options.theme,
@@ -281,7 +289,7 @@ export async function compileTsqx(
         tsqxResult = { stdout: transpiled.asy, stderr: '' };
         asyLineMap = transpiled.lineMap;
       } else {
-        tsqxResult = await runProcess(options.tsqxPath, effectiveTsqxArgs, { cwd: dir, input: source, timeoutMs });
+        tsqxResult = await runProcess(options.tsqxPath, effectiveTsqxArgs, { cwd: dir, input: source, timeoutMs, signal: options.signal });
       }
       asySource = tsqxResult.stdout;
       if (effectiveTheme !== 'none' && options.standalone) {
@@ -293,9 +301,14 @@ export async function compileTsqx(
       }
       await fs.promises.writeFile(tempAsyPath, asySource, 'utf8');
       await ensureNonEmptyFile(tempAsyPath, 'ASY');
+      options.signal?.throwIfAborted();
       await replaceFile(tempAsyPath, asyFilePath);
       issues.push(...parseCompilerOutput('tsqx', tsqxResult.stderr, 'warning', tsqxFilePath));
     } catch (error) {
+      const failure = normalizeFailure(error);
+      if (failure.aborted || options.signal?.aborted) {
+        return cancelledResult();
+      }
       if (error instanceof TranspileSyntaxError) {
         issues.push({
           severity: 'error',
@@ -305,9 +318,13 @@ export async function compileTsqx(
           line: error.line,
         });
       } else {
-        issues.push(...issuesForFailure('tsqx', normalizeFailure(error), tsqxFilePath));
+        issues.push(...issuesForFailure('tsqx', failure, tsqxFilePath));
       }
       return finishResult(false, asyFilePath, pdfPath, issues, startedAt, effectiveTheme);
+    }
+
+    if (options.signal?.aborted) {
+      return cancelledResult();
     }
 
     // Tier 0: Content-addressed semantic artifact cache (comment/whitespace-insensitive)
@@ -324,8 +341,12 @@ export async function compileTsqx(
         standalone: Boolean(options.standalone),
         engineTag,
       });
-      const hit = await options.artifactCache.materializePdf(cacheKey, pdfPath);
+      const hit = await options.artifactCache.materializePdf(cacheKey, tempPdfPath);
+      if (options.signal?.aborted) {
+        return cancelledResult();
+      }
       if (hit) {
+        await replaceFile(tempPdfPath, pdfPath);
         return finishResult(true, asyFilePath, pdfPath, issues, startedAt, effectiveTheme, 'cache', true, cacheKey);
       }
     }
@@ -353,6 +374,9 @@ export async function compileTsqx(
         const pdfBuffer = renderNativePdf(nativeResult.scene);
         await fs.promises.writeFile(tempPdfPath, pdfBuffer);
         await ensureNonEmptyFile(tempPdfPath, 'PDF');
+        if (options.signal?.aborted) {
+          return cancelledResult();
+        }
         await replaceFile(tempPdfPath, pdfPath);
         if (options.artifactCache && cacheKey) {
           await options.artifactCache.putPdf(cacheKey, pdfPath).catch(() => undefined);
@@ -372,11 +396,13 @@ export async function compileTsqx(
           targetPdfPath: tempPdfPath,
           theme: effectiveTheme,
           timeoutMs,
+          signal: options.signal,
         });
         if (warmResult.usedWarmWorker) {
           usedWarm = true;
           compiledEngine = 'asymptote-warm';
           await ensureNonEmptyFile(tempPdfPath, 'PDF');
+          options.signal?.throwIfAborted();
           await replaceFile(tempPdfPath, pdfPath);
           issues.push(...attachSourceLines(parseCompilerOutput('asy', warmResult.stderr, 'warning', asyFilePath), asyLineMap));
         }
@@ -403,9 +429,10 @@ export async function compileTsqx(
         const asyResult = await runProcess(
           options.asyPath,
           asyArgs,
-          { cwd: dir, timeoutMs, env: asyEnv }
+          { cwd: dir, timeoutMs, env: asyEnv, signal: options.signal }
         );
         await ensureNonEmptyFile(tempPdfPath, 'PDF');
+        options.signal?.throwIfAborted();
         await replaceFile(tempPdfPath, pdfPath);
         issues.push(...attachSourceLines(parseCompilerOutput('asy', asyResult.stderr, 'warning', asyFilePath), asyLineMap));
       }
@@ -415,6 +442,9 @@ export async function compileTsqx(
       }
     } catch (error) {
       const failure = normalizeFailure(error);
+      if (failure.aborted || options.signal?.aborted) {
+        return cancelledResult();
+      }
       issues.push(...attachSourceLines(issuesForFailure('asy', failure, asyFilePath), asyLineMap));
       return finishResult(false, asyFilePath, pdfPath, issues, startedAt, effectiveTheme);
     }
@@ -507,9 +537,16 @@ export function splitCommandLine(value: string): string[] {
 export function runProcess(
   command: string,
   args: readonly string[],
-  options: { cwd: string; input?: string; timeoutMs: number; env?: NodeJS.ProcessEnv }
+  options: { cwd: string; input?: string; timeoutMs: number; env?: NodeJS.ProcessEnv; signal?: AbortSignal }
 ): Promise<ProcessResult> {
   return new Promise((resolve, reject) => {
+    if (options.signal?.aborted) {
+      const abortedError = new Error('Process aborted') as ProcessFailure;
+      abortedError.aborted = true;
+      reject(abortedError);
+      return;
+    }
+
     const child = spawn(command, [...args], {
       cwd: options.cwd,
       env: options.env,
@@ -521,6 +558,19 @@ export function runProcess(
     const stderr: Buffer[] = [];
     let settled = false;
     let timedOut = false;
+    let aborted = false;
+
+    const cleanupSignal = () => {
+      options.signal?.removeEventListener('abort', onAbort);
+    };
+    const onAbort = () => {
+      if (settled) {
+        return;
+      }
+      aborted = true;
+      child.kill();
+    };
+    options.signal?.addEventListener('abort', onAbort, { once: true });
 
     const timer = setTimeout(() => {
       timedOut = true;
@@ -540,9 +590,11 @@ export function runProcess(
       }
       settled = true;
       clearTimeout(timer);
+      cleanupSignal();
       const failure = error as ProcessFailure;
       failure.stdout = Buffer.concat(stdout).toString('utf8');
       failure.stderr = Buffer.concat(stderr).toString('utf8');
+      failure.aborted = aborted;
       reject(failure);
     });
     child.on('close', (exitCode) => {
@@ -551,20 +603,24 @@ export function runProcess(
       }
       settled = true;
       clearTimeout(timer);
+      cleanupSignal();
       const stdoutText = Buffer.concat(stdout).toString('utf8');
       const stderrText = Buffer.concat(stderr).toString('utf8');
-      if (exitCode === 0 && !timedOut) {
+      if (exitCode === 0 && !timedOut && !aborted) {
         resolve({ stdout: stdoutText, stderr: stderrText });
         return;
       }
-      const message = timedOut
-        ? `Process timed out after ${options.timeoutMs}ms`
-        : `Process exited with code ${exitCode}`;
+      const message = aborted
+        ? 'Process aborted'
+        : timedOut
+          ? `Process timed out after ${options.timeoutMs}ms`
+          : `Process exited with code ${exitCode}`;
       const failure = new Error(message) as ProcessFailure;
       failure.stdout = stdoutText;
       failure.stderr = stderrText;
       failure.exitCode = exitCode;
       failure.timedOut = timedOut;
+      failure.aborted = aborted;
       reject(failure);
     });
 
@@ -686,4 +742,28 @@ function finishResult(
     cacheHit,
     cacheKey,
   };
+}
+
+export async function runWithConcurrency<T>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<void>,
+  isCancelled?: () => boolean
+): Promise<void> {
+  if (items.length === 0) {
+    return;
+  }
+  const limit = Math.max(1, Math.min(concurrency, items.length));
+  let nextIndex = 0;
+  const runWorker = async () => {
+    while (!isCancelled?.()) {
+      const current = nextIndex;
+      nextIndex += 1;
+      if (current >= items.length) {
+        return;
+      }
+      await worker(items[current], current);
+    }
+  };
+  await Promise.all(Array.from({ length: limit }, () => runWorker()));
 }

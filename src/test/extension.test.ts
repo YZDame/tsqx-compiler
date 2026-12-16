@@ -37,7 +37,7 @@ suite('Extension Test Suite', () => {
 		assert.strictEqual(config.get('autoCompileOnSave'), true);
 		assert.strictEqual(config.get('autoCompileDelay'), 0);
 		assert.strictEqual(config.get('compilationTimeout'), 30);
-		assert.strictEqual(config.get('transpilerBackend'), 'auto');
+		assert.strictEqual(config.get('transpilerBackend'), 'typescript');
 		assert.strictEqual(config.get('livePreviewOnType'), true);
 		assert.strictEqual(config.get('pdfEngine'), 'asymptote');
 		assert.deepStrictEqual(config.get('extraTsqxArgs'), ['-p']);

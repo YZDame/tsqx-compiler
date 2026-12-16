@@ -16,6 +16,7 @@ try {
 	const result = await compileTsqx(file, {
 		timeout: 30,
 		tsqxPath: process.env.TSQX_PATH || 'tsqx',
+		transpilerBackend: process.env.TSQX_TRANSPILER_BACKEND || 'auto',
 		asyPath: process.env.ASY_PATH || 'asy',
 		extraArgs: ['-p'],
 		theme: process.env.TSQX_THEME || 'auto',

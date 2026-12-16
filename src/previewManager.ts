@@ -6,6 +6,12 @@ import { InstantPreviewResult } from './livePreviewEngine';
 export class PreviewManager implements vscode.Disposable {
   private readonly panels = new Map<string, vscode.WebviewPanel>();
 
+  private lineClickHandler?: (sourcePath: string, line: number) => void;
+
+  onDidClickLine(handler: (sourcePath: string, line: number) => void): void {
+    this.lineClickHandler = handler;
+  }
+
   show(sourcePath: string, svgPath: string): void {
     const existing = this.panels.get(sourcePath);
     if (existing) {
@@ -89,10 +95,20 @@ export class PreviewManager implements vscode.Disposable {
     );
     panel.webview.html = previewHtml(panel.webview, initialSvgPath);
     panel.onDidDispose(() => this.panels.delete(sourcePath));
+    panel.webview.onDidReceiveMessage((message: { type?: string; line?: number }) => {
+      if (message?.type === 'revealLine' && typeof message.line === 'number'
+        && Number.isSafeInteger(message.line) && message.line > 0) {
+        this.lineClickHandler?.(sourcePath, message.line);
+      }
+    });
     return panel;
   }
 
   private postUpdate(panel: vscode.WebviewPanel, svgPath: string): void {
+    panel.webview.options = {
+      ...panel.webview.options,
+      localResourceRoots: [vscode.Uri.file(path.dirname(svgPath))],
+    };
     const uri = panel.webview.asWebviewUri(vscode.Uri.file(svgPath));
     void panel.webview.postMessage({
       type: 'update',
@@ -137,6 +153,7 @@ function previewHtml(webview: vscode.Webview, svgPath?: string): string {
     #viewport { overflow: auto; padding: 24px; text-align: center; }
     #figure { display: ${svgUri ? 'inline-block' : 'none'}; width: 100%; height: auto; transform-origin: top center; background: white; box-shadow: 0 2px 12px rgba(0,0,0,.22); }
     #instantHost { display: none; margin: 0 auto; background: white; box-shadow: 0 2px 12px rgba(0,0,0,.22); }
+    #instantHost [data-tsqx-line] { cursor: pointer; }
     #instantHost svg { display: block; width: 100%; height: auto; }
     #error { display: none; color: var(--vscode-errorForeground); padding: 8px; }
   </style>
@@ -191,11 +208,20 @@ function previewHtml(webview: vscode.Webview, svgPath?: string): string {
     document.getElementById('actual').addEventListener('click', () => setZoom(1));
     document.getElementById('fit').addEventListener('click', () => setZoom(1));
     viewport.addEventListener('scroll', persist, { passive: true });
+    instantHost.addEventListener('click', event => {
+      const target = event.target?.closest('[data-tsqx-line]');
+      if (target) {
+        const line = Number(target.getAttribute('data-tsqx-line'));
+        if (Number.isSafeInteger(line) && line > 0) {
+          vscode.postMessage({ type: 'revealLine', line });
+        }
+      }
+    });
     function showExact() {
       error.style.display = 'none';
       instantHost.style.display = 'none';
       image.style.display = 'inline-block';
-      modeBadge.textContent = 'Exact Asymptote';
+      modeBadge.textContent = 'Compiled SVG';
       modeBadge.className = 'badge ok';
       applyZoom();
       requestAnimationFrame(() => {
@@ -250,8 +276,8 @@ function previewHtml(webview: vscode.Webview, svgPath?: string): string {
         nextImage.src = event.data.uri;
       } else if (event.data.type === 'invalidateExact') {
         exactRequest += 1;
-        if (modeBadge.textContent === 'Exact Asymptote') {
-          modeBadge.textContent = 'Previous Asymptote preview';
+        if (modeBadge.textContent === 'Compiled SVG') {
+          modeBadge.textContent = 'Previous compiled preview';
           modeBadge.className = 'badge';
         }
       } else if (event.data.type === 'instant') {
@@ -276,7 +302,7 @@ function previewHtml(webview: vscode.Webview, svgPath?: string): string {
           }
         } else {
           instantHost.style.display = 'none';
-          modeBadge.textContent = image.naturalWidth ? 'Previous Asymptote preview' : 'Waiting for Asymptote';
+          modeBadge.textContent = image.naturalWidth ? 'Previous compiled preview' : 'Waiting for compilation';
           modeBadge.className = 'badge';
           if (image.naturalWidth) { image.style.display = 'inline-block'; }
         }

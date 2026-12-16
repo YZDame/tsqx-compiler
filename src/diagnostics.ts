@@ -35,19 +35,25 @@ export function createDiagnosticEntries(
     entries.set(targetPath, diagnostics);
   }
 
-  // ASY line numbers belong to the generated file, not the original TSQX.
-  // Surface a source-level failure without claiming a false line mapping,
-  // and keep a navigable link to the precise generated ASY location.
-  const asyError = result.success ? undefined : result.issues.find(
-    issue => issue.stage === 'asy' && issue.severity === 'error'
-  );
-  if (asyError) {
+  // When the built-in transpiler provides an exact ASY -> TSQX line map, place
+  // the diagnostic on the exact TSQX line; otherwise fall back to line 0 without
+  // claiming a false line mapping, keeping a navigable link to the generated ASY.
+  const asyErrors = result.success
+    ? []
+    : result.issues.filter(issue => issue.stage === 'asy' && issue.severity === 'error');
+  const mappedAsyErrors = asyErrors.filter(issue => issue.sourceLine !== undefined);
+  const surfacedErrors = mappedAsyErrors.length > 0 ? mappedAsyErrors : asyErrors.slice(0, 1);
+
+  for (const asyError of surfacedErrors) {
+    const mappedLine = asyError.sourceLine !== undefined ? Math.max(0, asyError.sourceLine - 1) : 0;
     const sourceMessage = asyError.line
       ? `Asymptote compilation failed (generated ASY line ${asyError.line}): ${asyError.message}`
       : `Asymptote compilation failed: ${asyError.message}`;
     const diagnostic = new vscode.Diagnostic(
-      new vscode.Range(0, 0, 0, 1),
-      `${sourceMessage}. Open the generated .asy file to inspect the error.`,
+      new vscode.Range(mappedLine, 0, mappedLine, 1),
+      asyError.sourceLine !== undefined
+        ? sourceMessage
+        : `${sourceMessage}. Open the generated .asy file to inspect the error.`,
       vscode.DiagnosticSeverity.Error
     );
     diagnostic.source = 'TSQX Compiler (generated ASY)';
@@ -62,7 +68,9 @@ export function createDiagnosticEntries(
       diagnostic.relatedInformation = [
         new vscode.DiagnosticRelatedInformation(
           generatedLocation,
-          'Generated Asymptote error location (not a TSQX source line).'
+          asyError.sourceLine !== undefined
+            ? `Mapped from generated Asymptote line ${asyError.line}.`
+            : 'Generated Asymptote error location (not a TSQX source line).'
         ),
       ];
     }

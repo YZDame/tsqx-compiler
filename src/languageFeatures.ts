@@ -7,11 +7,25 @@ import {
   TSQX_BUILTINS,
   TSQX_COLORS,
   TSQX_SEMANTIC_TOKENS,
+  TsqxDefinition,
 } from './languageModel';
 
 const WORD_PATTERN = /[A-Za-z][A-Za-z0-9_']*/;
 const HANDBOOK_URL = 'https://github.com/YZDame/tsqx-book/blob/main/docs/syntax-reference.md';
 const THEME_GUIDE_URL = 'https://github.com/YZDame/tsqx-book/blob/main/docs/theme-guide.md';
+
+const definitionCache = new Map<string, { version: number; definitions: TsqxDefinition[] }>();
+
+function getCachedDefinitions(document: vscode.TextDocument): readonly TsqxDefinition[] {
+  const key = document.uri.toString();
+  const cached = definitionCache.get(key);
+  if (cached && cached.version === document.version) {
+    return cached.definitions;
+  }
+  const definitions = parseDefinitions(document.getText());
+  definitionCache.set(key, { version: document.version, definitions });
+  return definitions;
+}
 
 export function registerLanguageFeatures(context: vscode.ExtensionContext): void {
   const selector: vscode.DocumentSelector = { language: 'tsqx', scheme: '*' };
@@ -20,6 +34,9 @@ export function registerLanguageFeatures(context: vscode.ExtensionContext): void
     vscode.languages.registerHoverProvider(selector, new TsqxHoverProvider()),
     vscode.languages.registerDefinitionProvider(selector, new TsqxDefinitionProvider()),
     vscode.languages.registerDocumentSymbolProvider(selector, new TsqxDocumentSymbolProvider()),
+    vscode.workspace.onDidCloseTextDocument(doc => {
+      definitionCache.delete(doc.uri.toString());
+    })
   );
 }
 
@@ -35,7 +52,7 @@ class TsqxCompletionProvider implements vscode.CompletionItemProvider {
       return completion;
     });
     const seenDefinitions = new Set<string>();
-    for (const definition of parseDefinitions(document.getText())) {
+    for (const definition of getCachedDefinitions(document)) {
       if (seenDefinitions.has(definition.name)) {
         continue;
       }
@@ -82,7 +99,7 @@ class TsqxHoverProvider implements vscode.HoverProvider {
       markdown.appendMarkdown(`\n**${semanticToken.role}** — ${semanticToken.description}\n\n[TSQX theme guide](${THEME_GUIDE_URL})`);
       return new vscode.Hover(markdown, range);
     }
-    const definition = findDefinition(parseDefinitions(document.getText()), word, position.line);
+    const definition = findDefinition(getCachedDefinitions(document), word, position.line);
     if (!definition) {
       return undefined;
     }
@@ -100,7 +117,7 @@ class TsqxDefinitionProvider implements vscode.DefinitionProvider {
       return undefined;
     }
     const word = document.getText(range);
-    const definition = findDefinition(parseDefinitions(document.getText()), word, position.line);
+    const definition = findDefinition(getCachedDefinitions(document), word, position.line);
     if (!definition) {
       return undefined;
     }
@@ -113,7 +130,7 @@ class TsqxDefinitionProvider implements vscode.DefinitionProvider {
 
 class TsqxDocumentSymbolProvider implements vscode.DocumentSymbolProvider {
   provideDocumentSymbols(document: vscode.TextDocument): vscode.DocumentSymbol[] {
-    return parseDefinitions(document.getText()).map(definition => {
+    return getCachedDefinitions(document).map(definition => {
       const range = new vscode.Range(
         definition.line,
         0,

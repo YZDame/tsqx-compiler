@@ -2,17 +2,13 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-export type TsqxThemePreset = 'none' | 'classic' | 'print' | 'flexoki' | 'colormath' | 'slides';
+export type TsqxThemePreset = typeof TSQX_THEME_PRESETS[number];
 export type TsqxThemeSetting = 'auto' | TsqxThemePreset;
 export type TsqxScaleSetting = 'default' | 'compact' | 'standard' | 'wide';
 
-export const TSQX_THEME_PRESETS: readonly TsqxThemePreset[] = [
-  'none',
-  'classic',
-  'print',
-  'flexoki',
-  'colormath',
-  'slides',
+export const TSQX_THEME_PRESETS = [
+  'none', 'latte', 'tol-muted', 'okabe-ito', 'matlab', 'colormath',
+  'classic', 'print', 'flexoki', 'slides', 'evan',
 ] as const;
 
 export const TSQX_SCALE_SIZES: Readonly<Record<Exclude<TsqxScaleSetting, 'default'>, string>> = {
@@ -23,11 +19,11 @@ export const TSQX_SCALE_SIZES: Readonly<Record<Exclude<TsqxScaleSetting, 'defaul
 
 export const DEFAULT_LDGEO_PATH = path.resolve(__dirname, '..', 'assets', 'ldgeo.asy');
 
-const PROJECT_YAML_THEME_RE = /^\s*tsqx_theme\s*:\s*([A-Za-z0-9_-]+)\s*(?:#.*)?$/;
+const PROJECT_YAML_THEME_RE = /^\s*tsqx_theme\s*:\s*["']?([A-Za-z0-9_-]+)["']?\s*(?:#.*)?$/;
 
 const LDGEO_FEATURE_RE = new RegExp(
   [
-    String.raw`(?:\/\s*[^#\n]*\b(?:given|aux|aux2|key|accent|circ|circ2|mark|fill1|fill2|fillkey)\b)`,
+    String.raw`(?:\/\s*[^#\n]*\b(?:given|aux|aux2|key|accent|circ|circ2|mark|fill1|fill2|fillkey|maintri|incirc|related|claim)\b)`,
     String.raw`\b(?:otherPt|other|perpPt|paraPt|bisectorPt|extBisectorPt|tangentPt|tangentPtR|rightanglemark|anglemark|pathtick|radicalAxis|check_perp|check_parallel|check_collinear|check_cyclic|check_on_circle|check_equal_dist)\b`,
   ].join('|')
 );
@@ -79,14 +75,16 @@ export function normalizeScaleSetting(value: unknown): TsqxScaleSetting {
   return 'default';
 }
 
+export const DEFAULT_SEMANTIC_THEME = 'okabe-ito';
+
 export function usesLdgeoFeatures(source: string): boolean {
-  return LDGEO_FEATURE_RE.test(source);
+  return LDGEO_FEATURE_RE.test(source.replace(/"(?:\\.|[^"\\\n])*"|#.*|\/\/.*/g, ''));
 }
 
 export function discoverProjectTheme(tsqxFilePath: string, stopAt?: string, useCache = false): TsqxThemePreset | undefined {
   const startDir = path.resolve(path.dirname(tsqxFilePath));
   const stopDir = stopAt ? path.resolve(stopAt) : undefined;
-  const cacheKey = `${startDir}\0${stopDir ?? ''}`;
+  const cacheKey = `${path.resolve(tsqxFilePath)}\0${stopDir ?? ''}`;
   if (useCache) {
     const cached = projectThemeCache.get(cacheKey);
     if (cached && Date.now() - cached.checkedAt < PROJECT_THEME_CACHE_TTL_MS) {
@@ -101,7 +99,13 @@ export function discoverProjectTheme(tsqxFilePath: string, stopAt?: string, useC
     const rcPath = path.join(current, '.tsqxrc.json');
     if (fs.existsSync(rcPath)) {
       try {
-        const parsed = JSON.parse(fs.readFileSync(rcPath, 'utf8')) as { theme?: unknown };
+        const parsed = JSON.parse(fs.readFileSync(rcPath, 'utf8')) as { theme?: unknown; fileThemes?: Record<string, unknown> };
+        const relative = path.relative(current, tsqxFilePath).split(path.sep).join('/');
+        const pin = parsed.fileThemes?.[relative];
+        if (isThemePreset(pin)) {
+          discovered = pin;
+          break;
+        }
         if (isThemePreset(parsed.theme)) {
           discovered = parsed.theme;
           break;
@@ -161,7 +165,7 @@ export function resolveEffectiveTheme(
   if (projectTheme) {
     return projectTheme;
   }
-  return usesLdgeoFeatures(source) ? 'classic' : 'none';
+  return usesLdgeoFeatures(source) ? DEFAULT_SEMANTIC_THEME : 'none';
 }
 
 export function inlineLdgeoIntoAsy(asySource: string, ldgeoPath: string, theme: Exclude<TsqxThemePreset, 'none'>): string {

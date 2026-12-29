@@ -2,7 +2,7 @@ import { ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { TsqxThemePreset } from './themes';
+import { DEFAULT_SEMANTIC_THEME, TsqxThemePreset } from './themes';
 
 export interface WarmJobSpec {
   sizeExpr: string;
@@ -240,7 +240,7 @@ export class WarmAsyWorker {
       const ldgeoDir = path.dirname(this.config.ldgeoPath);
       const existingDir = process.env.ASYMPTOTE_DIR;
       env.ASYMPTOTE_DIR = existingDir ? `${ldgeoDir}${path.delimiter}${existingDir}` : ldgeoDir;
-      args.push('-autoimport', path.basename(this.config.ldgeoPath, '.asy'), '-u', 'classic');
+      args.push('-autoimport', path.basename(this.config.ldgeoPath, '.asy'), '-u', DEFAULT_SEMANTIC_THEME);
     }
     args.push('-q', '-noV', '-nointeractiveView');
 
@@ -528,7 +528,7 @@ export async function compileBatchWithAsyPool(
         const ldgeoDir = path.dirname(options.ldgeoPath);
         const existingDir = process.env.ASYMPTOTE_DIR;
         env.ASYMPTOTE_DIR = existingDir ? `${ldgeoDir}${path.delimiter}${existingDir}` : ldgeoDir;
-        args.push('-autoimport', path.basename(options.ldgeoPath, '.asy'), '-u', 'classic');
+        args.push('-autoimport', path.basename(options.ldgeoPath, '.asy'), '-u', DEFAULT_SEMANTIC_THEME);
       }
       args.push('-noV', batchAsyPath);
 

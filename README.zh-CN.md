@@ -74,7 +74,7 @@
 | TSQX: 编译 TSQX 文件 | `Cmd+Shift+B` / `Ctrl+Shift+B` | 编译为 ASY 和 PDF |
 | TSQX: 打开生成的 ASY | — | 在编辑器旁边打开生成的 `.asy` 文件 |
 | TSQX: 导出独立 ASY（内联主题） | — | 将 `ldgeo.asy` 与当前主题内联到单个 `.asy` 文件以便对外分享 |
-| TSQX: 选择图形主题 | — | 在 `auto` / `classic` / `print` / `flexoki` / `colormath` / `slides` / `none` 间切换并自动重编 |
+| TSQX: 选择图形主题 | — | 在 `auto` / `latte` / `tol-muted` / `okabe-ito` / `matlab` / `colormath` 和兼容主题 / `none` 间切换并自动重编 |
 | TSQX: 诊断工具链 | — | 检查 `tsqx` / `asy` 命令、版本和当前扩展设置 |
 | TSQX: 显示编译器输出 | — | 打开详细编译日志 |
 | TSQX: 运行首次使用设置 | — | 检查工具并设置输出位置和自动编译行为 |
@@ -100,7 +100,7 @@
   "tsqx.pngDpi": 144,                  // PNG 导出分辨率（72–600 DPI）
   "tsqx.outputDirectory": "",          // 空值：源码旁；例如 ".tsqx-build"
   "tsqx.extraTsqxArgs": ["-p"],        // 额外的 CLI 参数；每个参数单独占一个数组元素
-  "tsqx.theme": "auto",                // 语义样式主题：auto / classic / print / flexoki / colormath / slides / none
+  "tsqx.theme": "auto",                // 语义样式主题：auto / latte / tol-muted / okabe-ito / matlab / colormath / classic / print / flexoki / slides / evan / none
   "tsqx.scale": "default",             // 物理画幅预设：default / compact (5.5cm) / standard (7.5cm) / wide (11.5cm)
   "tsqx.customLdgeoPath": "",           // 可选自定义 ldgeo.asy 路径；留空使用插件内置版本
   "tsqx.instantLivePreview": true      // 启用编辑时的即时预览；保存后用对应版本的编译 SVG 更新预览
@@ -111,7 +111,7 @@
 
 默认使用内置 TypeScript 转译器。在 `auto` 模式下，标准参数（`-p`/`--pre`、`-b`/`--soft-label`、`-t`/`--terse`、`-s`/`--size`，含 `-pts5cm` 等紧凑写法）会直接走进程内 TypeScript 转译器（零 Python 启动开销），遇到自定义上游 CLI 参数时自动无感回退至 Python `tsqx`。版权信息见[第三方声明](THIRD_PARTY_NOTICES.md)。
 
-当 `tsqx.theme` 为 `auto` 时，扩展会先向上查找目录中的 `.tsqxrc.json`（`"theme"` 字段）或 `project.yaml`（`tsqx_theme:` 字段）；未配置时，若检测到源码使用了 `given`/`aux`/`key`/`fill1` 等语义令牌或 `otherPt`/`check_perp` 等 `ldgeo` 函数，则自动以 `classic` 主题编译期注入（`.tsqx` 源码保持零样板）。
+当 `tsqx.theme` 为 `auto` 时，扩展会先向上查找目录中的 `.tsqxrc.json`（`"theme"` 字段）或 `project.yaml`（`tsqx_theme:` 字段）；未配置时，若检测到源码使用了 `given`/`aux`/`key`/`fill1` 等语义令牌或 `otherPt`/`check_perp` 等 `ldgeo` 函数，则自动以 `okabe-ito` 主题编译期注入（`.tsqx` 源码保持零样板）。
 
 相对输出目录以工作区根目录为基准，并保留源码的子目录结构。例如 `chapter1/figures/a.tsqx` 会输出为 `.tsqx-build/chapter1/figures/a.pdf`。同时支持绝对路径以及 `${workspaceFolder}`、`${fileDirname}` 变量。
 
@@ -206,3 +206,9 @@ npx vsce package
 ## 许可证
 
 [MIT](LICENSE)
+
+## LEY-6 · Select Diagram Theme
+
+05 Catppuccin Latte (`latte`) / 06 Paul Tol Muted (`tol-muted`) / 07 Okabe–Ito (`okabe-ito`) / S3 MATLAB Legacy ColorOrder (`matlab`) / ColorMath (`colormath`)
+
+普通图自动使用 none。工作区内的 `.tsqxrc.json` 可写入 `{"fileThemes":{"figures/old.tsqx":"classic"}}` 固定旧图，移动文件时同步更新相对路径。保留历史 ID、evan 和原生命名色。待证关系用 claim，辅助构造用 aux。

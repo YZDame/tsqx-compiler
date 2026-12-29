@@ -70,7 +70,7 @@ A--B--C--cycle / red
   },
   {
     label: 'Themed Euler line (ldgeo)',
-    description: 'Semantic theme tokens (classic/print/flexoki/colormath/slides) + invariant assertion',
+    description: 'Semantic theme tokens (latte/tol-muted/okabe-ito/matlab/colormath) + invariant assertion',
     filename: 'euler-line-themed.tsqx',
     content: `# Themed Euler line (switch via tsqx.theme or .tsqxrc.json)
 A = dir 105

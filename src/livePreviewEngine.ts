@@ -1,4 +1,5 @@
-import { TsqxThemePreset, usesLdgeoFeatures } from './themes';
+import { NAMED_COLORS, semanticPens } from './nativeEngine';
+import { DEFAULT_SEMANTIC_THEME, TsqxThemePreset, usesLdgeoFeatures } from './themes';
 import { transpileTsqx } from './transpiler';
 
 export interface Pair {
@@ -304,7 +305,7 @@ function buildThemePens(theme: TsqxThemePreset): Record<string, PenStyle> {
     yellow: baseDefault('#ffff00'),
     orange: baseDefault('#ff8000'),
     purple: baseDefault('#800080'),
-    brown: baseDefault('#804000'),
+    brown: baseDefault(NAMED_COLORS.brown),
     cyan: baseDefault('#00ffff'),
     magenta: baseDefault('#ff00ff'),
     gray: baseDefault('#808080'),
@@ -424,6 +425,16 @@ function buildThemePens(theme: TsqxThemePreset): Record<string, PenStyle> {
       fill2: { fill: '#15803D', strokeWidth: 0, fillOpacity: 0.11, strokeOpacity: 1 },
       fillkey: { fill: '#A34315', strokeWidth: 0, fillOpacity: 0.13, strokeOpacity: 1 },
     };
+  }
+  if (theme !== 'classic') {
+    const pens: Record<string, PenStyle> = { ...sharedPens };
+    for (const [name, pen] of Object.entries(semanticPens(theme))) {
+      pens[name] = pen.width === undefined
+        ? { fill: pen.color, strokeWidth: 0, fillOpacity: pen.opacity ?? 1, strokeOpacity: 1 }
+        : { ...baseDefault(pen.color!, pen.width), dash: pen.dash?.join(',') };
+    }
+    pens.defaultpen = pens.given;
+    return pens;
   }
   // classic
   return {
@@ -568,7 +579,7 @@ export function renderInstantPreview(
   options: { theme?: TsqxThemePreset; softLabel?: boolean } = {}
 ): InstantPreviewResult {
   const started = performance.now();
-  const theme: TsqxThemePreset = options.theme ?? (usesLdgeoFeatures(source) ? 'classic' : 'none');
+  const theme: TsqxThemePreset = options.theme ?? (usesLdgeoFeatures(source) ? DEFAULT_SEMANTIC_THEME : 'none');
 
   let asyBody: string;
   try {
@@ -602,14 +613,14 @@ export function renderInstantPreview(
   }
 
   const pens = buildThemePens(theme);
-  const env: Record<string, Value> = {
-    ...pens,
-    pi: Math.PI,
-    PI: Math.PI,
-    true: 1,
-    false: 0,
-    cycle: '__CYCLE__',
-    unitcircle: { kind: 'circle', center: pair(0, 0), radius: 1 },
+  if (theme !== 'none' && !pens.claim) {
+    pens.maintri = pens.given;
+    pens.incirc = pens.circ2;
+    pens.related = pens.accent;
+    pens.claim = { ...pens.key, dash: '4,4' };
+  }
+  // Qualified plain.N and plain.E must survive points named N and E.
+  const compass: Record<string, Pair> = {
     N: pair(0, 1),
     S: pair(0, -1),
     E: pair(1, 0),
@@ -618,6 +629,16 @@ export function renderInstantPreview(
     NW: unitP(pair(-1, 1)),
     SE: unitP(pair(1, -1)),
     SW: unitP(pair(-1, -1)),
+  };
+  const env: Record<string, Value> = {
+    ...pens,
+    pi: Math.PI,
+    PI: Math.PI,
+    true: 1,
+    false: 0,
+    cycle: '__CYCLE__',
+    unitcircle: { kind: 'circle', center: pair(0, 0), radius: 1 },
+    ...compass,
   };
 
   const draws: DrawOp[] = [];
@@ -679,7 +700,7 @@ export function renderInstantPreview(
           if (member?.kind !== 'id') {
             throw new UnsupportedConstructError('Invalid plain.<dir>');
           }
-          return env[member.v] ?? pair(0, 1);
+          return compass[member.v] ?? pair(0, 1);
         }
         if (name === 'path' && peek()?.kind !== 'op') {
           return '__TYPE_PATH__';
@@ -1150,7 +1171,7 @@ export function renderInstantPreview(
           if (typeof args[0] === 'string') {
             const text = args[0];
             const pt = asPair(1);
-            const direction = args.length >= 3 && isPair(args[2]) ? unitP(args[2]) : unitP(pt.x === 0 && pt.y === 0 ? pair(0, 1) : pt);
+            const direction = args.length >= 3 && isPair(args[2]) ? args[2] : unitP(pt.x === 0 && pt.y === 0 ? pair(0, 1) : pt);
             const penArg = args.find(isPen);
             draws.push({ kind: 'label', text, point: pt, direction, dot: isDot, pen: penArg ? combinePens(defaultPen, penArg) : defaultPen });
           } else {
@@ -1364,10 +1385,29 @@ function renderDrawsToSvg(draws: DrawOp[]): string {
 
   const targetWidthPx = 420;
   const scale = targetWidthPx / (maxX - minX);
-  const svgW = Math.round((maxX - minX) * scale * 10) / 10;
-  const svgH = Math.round((maxY - minY) * scale * 10) / 10;
-  const tx = (x: number) => ((x - minX) * scale).toFixed(2);
-  const ty = (y: number) => ((maxY - y) * scale).toFixed(2);
+  // Direction multipliers are in screen pixels, independent of geometry scale.
+  // Reserve a full em per character plus italic overhang and script clearance.
+  const labelOffset = 11;
+  const labelSize = 13;
+  let left = 0, top = 0;
+  let right = (maxX - minX) * scale;
+  let bottom = (maxY - minY) * scale;
+  for (const op of draws) {
+    if (op.kind !== 'label') {
+      continue;
+    }
+    const x = (op.point.x - minX) * scale + op.direction.x * labelOffset;
+    const y = (maxY - op.point.y) * scale - op.direction.y * labelOffset + 4;
+    const halfWidth = Math.max(1, op.text.replace(/^\$|\$$/g, '').length) * labelSize / 2 + 3;
+    left = Math.min(left, x - halfWidth);
+    right = Math.max(right, x + halfWidth);
+    top = Math.min(top, y - labelSize - 4);
+    bottom = Math.max(bottom, y + 8);
+  }
+  const svgW = Math.round((right - left) * 10) / 10;
+  const svgH = Math.round((bottom - top) * 10) / 10;
+  const tx = (x: number) => ((x - minX) * scale - left).toFixed(2);
+  const ty = (y: number) => ((maxY - y) * scale - top).toFixed(2);
 
   const elements: string[] = [];
   const strokeAttrs = (pen: PenStyle) => {
@@ -1429,10 +1469,10 @@ function renderDrawsToSvg(draws: DrawOp[]): string {
         const r = ((op.pen.dotFactor ?? 4.2) * 0.68).toFixed(2);
         elements.push(`<circle cx="${tx(op.point.x)}" cy="${ty(op.point.y)}" r="${r}" fill="${color}"/>`);
       }
-      const xPx = Number(tx(op.point.x)) + op.direction.x * 11;
-      const yPx = Number(ty(op.point.y)) - op.direction.y * 11 + 4;
+      const xPx = Number(tx(op.point.x)) + op.direction.x * labelOffset;
+      const yPx = Number(ty(op.point.y)) - op.direction.y * labelOffset + 4;
       elements.push(
-        `<text x="${xPx.toFixed(1)}" y="${yPx.toFixed(1)}" fill="${color}" font-family="KaTeX_Math, 'Times New Roman', serif" font-size="13" text-anchor="middle">${formatMathLabel(op.text)}</text>`
+        `<text x="${xPx.toFixed(1)}" y="${yPx.toFixed(1)}" fill="${color}" font-family="KaTeX_Math, 'Times New Roman', serif" font-size="${labelSize}" text-anchor="middle">${formatMathLabel(op.text)}</text>`
       );
     }
   }

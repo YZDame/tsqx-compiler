@@ -1,8 +1,8 @@
 // ldgeo.asy — Shared semantic theme presets, geometry helpers, and invariant assertions for TSQX.
 // Canonical SSOT: templates/tsqx/ldgeo.asy
 // Usage via Asymptote CLI (zero boilerplate in .tsqx):
-//   ASYMPTOTE_DIR=/path/to/templates/tsqx asy -autoimport ldgeo -u classic -f pdf fig.asy
-// Supported themes: classic (default), print, flexoki, colormath, slides.
+//   ASYMPTOTE_DIR=/path/to/templates/tsqx asy -autoimport ldgeo -u okabe-ito -f pdf fig.asy
+// Supported themes: classic, print, flexoki, colormath, slides, evan, latte, tol-muted, okabe-ito (default), matlab.
 
 access settings;
 
@@ -20,8 +20,13 @@ pen mark;
 pen fill1;
 pen fill2;
 pen fillkey;
+// Object roles and proof status are independent of auxiliary construction.
+pen maintri;
+pen incirc;
+pen related;
+pen claim;
 
-string ldgeo_theme = "classic";
+string ldgeo_theme = "okabe-ito";
 
 string _ldgeo_strip(string s) {
   int a = 0;
@@ -39,9 +44,9 @@ string _ldgeo_strip(string s) {
   return substr(s, a, b - a);
 }
 
-void applytheme(string name = "classic") {
+void applytheme(string name = "okabe-ito") {
   string t = _ldgeo_strip(name);
-  if (t == "") t = "classic";
+  if (t == "") t = "okabe-ito";
   ldgeo_theme = t;
 
   if (t == "print") {
@@ -73,6 +78,62 @@ void applytheme(string name = "classic") {
     fill1   = opacity(0.10) + rgb("D0A215");
     fill2   = opacity(0.11) + rgb("24837B");
     fillkey = opacity(0.12) + rgb("D14D41");
+  } else if (t == "latte") {
+    defaultpen(fontsize(9.5pt) + linewidth(0.75) + rgb("4C4F69"));
+    dotfactor = 4.2;
+    given   = rgb("4C4F69") + linewidth(0.75);
+    aux     = rgb("8C8FA1") + dashed + linewidth(0.55);
+    aux2    = rgb("8C8FA1") + dotted + linewidth(0.55);
+    key     = rgb("D20F39") + linewidth(1.05);
+    accent  = rgb("8839EF") + linewidth(0.95);
+    circ    = rgb("1E66F5") + linewidth(0.70);
+    circ2   = rgb("31801E") + linewidth(0.70);
+    mark    = rgb("8C8FA1") + linewidth(0.50);
+    fill1   = opacity(0.10) + rgb("1E66F5");
+    fill2   = opacity(0.10) + rgb("31801E");
+    fillkey = opacity(0.10) + rgb("D20F39");
+  } else if (t == "tol-muted") {
+    defaultpen(fontsize(9.5pt) + linewidth(0.75) + rgb("25262B"));
+    dotfactor = 4.2;
+    given   = rgb("25262B") + linewidth(0.75);
+    aux     = rgb("808080") + dashed + linewidth(0.55);
+    aux2    = rgb("808080") + dotted + linewidth(0.55);
+    key     = rgb("882255") + linewidth(1.05);
+    accent  = rgb("AA4499") + linewidth(0.95);
+    circ    = rgb("332288") + linewidth(0.70);
+    circ2   = rgb("117733") + linewidth(0.70);
+    mark    = rgb("808080") + linewidth(0.50);
+    fill1   = opacity(0.10) + rgb("332288");
+    fill2   = opacity(0.10) + rgb("117733");
+    fillkey = opacity(0.10) + rgb("882255");
+  } else if (t == "okabe-ito") {
+    defaultpen(fontsize(9.5pt) + linewidth(0.75) + rgb("222222"));
+    dotfactor = 4.2;
+    given   = rgb("222222") + linewidth(0.75);
+    aux     = rgb("808080") + dashed + linewidth(0.55);
+    aux2    = rgb("808080") + dotted + linewidth(0.55);
+    key     = rgb("D55E00") + linewidth(1.05);
+    accent  = rgb("A66B00") + linewidth(0.95);
+    circ    = rgb("0072B2") + linewidth(0.70);
+    circ2   = rgb("009E73") + linewidth(0.70);
+    mark    = rgb("808080") + linewidth(0.50);
+    fill1   = opacity(0.10) + rgb("0072B2");
+    fill2   = opacity(0.10) + rgb("009E73");
+    fillkey = opacity(0.10) + rgb("D55E00");
+  } else if (t == "matlab") {
+    defaultpen(fontsize(9.5pt) + linewidth(0.75) + rgb("222222"));
+    dotfactor = 4.2;
+    given   = rgb("222222") + linewidth(0.75);
+    aux     = rgb("808080") + dashed + linewidth(0.55);
+    aux2    = rgb("808080") + dotted + linewidth(0.55);
+    key     = rgb("D95319") + linewidth(1.05);
+    accent  = rgb("7E2F8E") + linewidth(0.95);
+    circ    = rgb("0072BD") + linewidth(0.70);
+    circ2   = rgb("567E1E") + linewidth(0.70);
+    mark    = rgb("808080") + linewidth(0.50);
+    fill1   = opacity(0.10) + rgb("0072BD");
+    fill2   = opacity(0.10) + rgb("567E1E");
+    fillkey = opacity(0.10) + rgb("D95319");
   } else if (t == "colormath") {
     // Aligned with templates/colormath/ColorMath.cls palette.
     defaultpen(fontsize(9.5pt) + linewidth(0.75) + rgb("1B2028"));
@@ -103,6 +164,21 @@ void applytheme(string name = "classic") {
     fill1   = opacity(0.10) + rgb("245DA8");
     fill2   = opacity(0.11) + rgb("15803D");
     fillkey = opacity(0.13) + rgb("A34315");
+  } else if (t == "evan") {
+    // Evan Chen-inspired, not an official palette. Use native Asymptote pens.
+    defaultpen(fontsize(9.5pt) + linewidth(0.75) + black);
+    dotfactor = 4.2;
+    given   = black + linewidth(0.75);
+    aux     = gray(0.50) + dotted + linewidth(0.55);
+    aux2    = gray(0.60) + dashed + linewidth(0.55);
+    key     = red + linewidth(1.05);
+    accent  = orange + linewidth(0.95);
+    circ    = blue + linewidth(0.70);
+    circ2   = blue + linewidth(0.70);
+    mark    = black + linewidth(0.50);
+    fill1   = opacity(0.20) + lightcyan;
+    fill2   = opacity(0.20) + paleblue;
+    fillkey = opacity(0.20) + lightgreen;
   } else if (t == "classic") {
     defaultpen(fontsize(9.5pt) + linewidth(0.75) + rgb("1E242B"));
     dotfactor = 4.2;
@@ -118,13 +194,23 @@ void applytheme(string name = "classic") {
     fill2   = opacity(0.11) + rgb("5AC28D");
     fillkey = opacity(0.12) + rgb("E85D75");
   } else {
-    abort("ldgeo: unknown theme '" + t + "' (expected classic|print|flexoki|colormath|slides)");
+    abort("ldgeo: unknown theme '" + t + "' (expected classic|print|flexoki|colormath|slides|evan|latte|tol-muted|okabe-ito|matlab)");
+  }
+  // All presets support the new tokens without modifying their existing pens.
+  maintri = given;
+  incirc = circ2;
+  related = accent;
+  claim = key + dashed;
+  if (t == "evan") {
+    maintri = red + linewidth(1.3);
+    incirc = red + linewidth(0.70); // Known circle: not dashed merely because it is an incircle.
+    related = brown + linewidth(0.75);
   }
 }
 
 string _ldgeo_init_theme() {
   string raw = _ldgeo_strip(settings.user);
-  if (raw == "") return "classic";
+  if (raw == "") return "okabe-ito";
   if (substr(raw, 0, 6) == "theme=") return _ldgeo_strip(substr(raw, 6));
   return raw;
 }

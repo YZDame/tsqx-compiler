@@ -1,8 +1,8 @@
 // ldgeo.asy — Shared semantic theme presets, geometry helpers, and invariant assertions for TSQX.
 // Canonical SSOT: templates/tsqx/ldgeo.asy
 // Usage via Asymptote CLI (zero boilerplate in .tsqx):
-//   ASYMPTOTE_DIR=/path/to/templates/tsqx asy -autoimport ldgeo -u classic -f pdf fig.asy
-// Supported themes: classic (default), print, flexoki, colormath, slides, evan, latte, tol-muted, okabe-ito, matlab.
+//   ASYMPTOTE_DIR=/path/to/templates/tsqx asy -autoimport ldgeo -u okabe-ito -f pdf fig.asy
+// Supported themes: classic, print, flexoki, colormath, slides, evan, latte, tol-muted, okabe-ito (default), matlab.
 
 access settings;
 
@@ -26,7 +26,7 @@ pen incirc;
 pen related;
 pen claim;
 
-string ldgeo_theme = "classic";
+string ldgeo_theme = "okabe-ito";
 
 string _ldgeo_strip(string s) {
   int a = 0;
@@ -44,9 +44,9 @@ string _ldgeo_strip(string s) {
   return substr(s, a, b - a);
 }
 
-void applytheme(string name = "classic") {
+void applytheme(string name = "okabe-ito") {
   string t = _ldgeo_strip(name);
-  if (t == "") t = "classic";
+  if (t == "") t = "okabe-ito";
   ldgeo_theme = t;
 
   if (t == "print") {
@@ -210,7 +210,7 @@ void applytheme(string name = "classic") {
 
 string _ldgeo_init_theme() {
   string raw = _ldgeo_strip(settings.user);
-  if (raw == "") return "classic";
+  if (raw == "") return "okabe-ito";
   if (substr(raw, 0, 6) == "theme=") return _ldgeo_strip(substr(raw, 6));
   return raw;
 }

@@ -451,7 +451,7 @@
             "None"
           ],
           "default": "auto",
-          "markdownDescription": "CSS-like semantic diagram theme injected via `ldgeo.asy` (`auto` checks `.tsqxrc.json` / `project.yaml`, then enables `classic` when semantic tokens or `ldgeo` helpers appear)."
+          "markdownDescription": "CSS-like semantic diagram theme injected via `ldgeo.asy` (`auto` checks `.tsqxrc.json` / `project.yaml`, then enables `okabe-ito` when semantic tokens or `ldgeo` helpers appear)."
         },
         "tsqx.scale": {
           "type": "string",

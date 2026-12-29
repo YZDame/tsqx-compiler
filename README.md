@@ -111,7 +111,7 @@ For example, use `["-p", "-s", "200"]` to pass a size. Legacy string values rema
 
 The built-in TypeScript transpiler is the default. In `auto` mode, the extension uses the built-in in-process TSQX v1.0.0 TypeScript transpiler for standard arguments (`-p`/`--pre`, `-b`/`--soft-label`, `-t`/`--terse`, `-s`/`--size`, including compact forms like `-pts5cm`) with zero Python startup overhead, and falls back automatically to the Python CLI whenever custom arguments are passed. See [third-party notices](THIRD_PARTY_NOTICES.md) for attribution.
 
-With `"tsqx.theme": "auto"`, the extension first checks ancestor `.tsqxrc.json` (`theme`) and `project.yaml` (`tsqx_theme`) files; otherwise it activates `classic` automatically whenever semantic tokens (`given`, `aux`, `key`, `fill1`, ...) or `ldgeo.asy` helpers (`otherPt`, `check_perp`, ...) appear in the `.tsqx` source (keeping `.tsqx` files zero-boilerplate).
+With `"tsqx.theme": "auto"`, the extension first checks ancestor `.tsqxrc.json` (`theme`) and `project.yaml` (`tsqx_theme`) files; otherwise it activates `okabe-ito` automatically whenever semantic tokens (`given`, `aux`, `key`, `fill1`, ...) or `ldgeo.asy` helpers (`otherPt`, `check_perp`, ...) appear in the `.tsqx` source (keeping `.tsqx` files zero-boilerplate).
 
 Relative output directories are resolved from the workspace root. The source folder structure is retained below that directory, so `chapter1/figures/a.tsqx` becomes `.tsqx-build/chapter1/figures/a.pdf`. Absolute paths and the `${workspaceFolder}` / `${fileDirname}` variables are also supported.
 
@@ -211,4 +211,4 @@ npx vsce package
 
 05 Catppuccin Latte (`latte`) / 06 Paul Tol Muted (`tol-muted`) / 07 Okabe–Ito (`okabe-ito`) / S3 MATLAB Legacy ColorOrder (`matlab`) / ColorMath (`colormath`)
 
-Auto resolution is unchanged. Legacy IDs and evan remain available. Use claim for an unproved relation, aux for construction. Native color names remain available.
+Auto leaves plain diagrams unthemed. Pin older sources by relative path with `{"fileThemes":{"figures/old.tsqx":"classic"}}` in a workspace ancestor `.tsqxrc.json`. Update pins when moving files. Legacy IDs and evan remain available. Use claim for an unproved relation, aux for construction. Native color names remain available.

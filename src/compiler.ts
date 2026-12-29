@@ -173,7 +173,7 @@ export async function transpileTsqxFile(
       asySource = transpiled.asy;
       lineMap = transpiled.lineMap;
     } else {
-      const tsqxResult = await runProcess(options.tsqxPath, tsqxArgs, { cwd: dir, input: source, timeoutMs, signal: options.signal });
+      const tsqxResult = await runProcess(options.tsqxPath, tsqxArgs, { cwd: dir, input: source, timeoutMs, signal: options.signal, env: { ...process.env, TSQX_TRANSPILE_ONLY: '1' } });
       asySource = tsqxResult.stdout;
       stderr = tsqxResult.stderr;
     }
@@ -289,7 +289,7 @@ export async function compileTsqx(
         tsqxResult = { stdout: transpiled.asy, stderr: '' };
         asyLineMap = transpiled.lineMap;
       } else {
-        tsqxResult = await runProcess(options.tsqxPath, effectiveTsqxArgs, { cwd: dir, input: source, timeoutMs, signal: options.signal });
+        tsqxResult = await runProcess(options.tsqxPath, effectiveTsqxArgs, { cwd: dir, input: source, timeoutMs, signal: options.signal, env: { ...process.env, TSQX_TRANSPILE_ONLY: '1' } });
       }
       asySource = tsqxResult.stdout;
       if (effectiveTheme !== 'none' && options.standalone) {

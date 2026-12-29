@@ -64,7 +64,7 @@ test('nine-point, radical axis, tangents, harmonic, and angle/tick marks resolve
 
   const res9 = renderInstantPreview(ninePointSource);
   assert.equal(res9.supported, true, res9.reason);
-  assert.equal(res9.theme, 'classic');
+  assert.equal(res9.theme, 'okabe-ito');
   assert.equal(res9.checks.length, 4);
   assert.ok(res9.checks.every((c) => c.passed), `Unexpected failing checks: ${JSON.stringify(res9.checks)}`);
   assertValidSvg(res9.svg);
@@ -137,8 +137,8 @@ test('all ldgeo themes and auto-theme selection apply expected palettes', () => 
     }
   }
 
-  // Auto detection picks 'classic' for semantic tokens and 'none' for vanilla source
-  assert.equal(renderInstantPreview(themedSource).theme, 'classic');
+  // Auto detection picks 'okabe-ito' for semantic tokens and 'none' for vanilla source
+  assert.equal(renderInstantPreview(themedSource).theme, 'okabe-ito');
   assert.equal(renderInstantPreview('~triangle A B C\nA--B--C--cycle / blue\n').theme, 'none');
 });
 

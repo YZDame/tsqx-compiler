@@ -112,3 +112,25 @@ test('scaled labels stay inside live and native SVG bounds on all four sides', (
     }
   }
 });
+
+test('auto distinguishes pinned and new files even in a cached directory', async () => {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'tsqx-pins-'));
+  try {
+    await fs.promises.writeFile(path.join(dir, '.tsqxrc.json'), '{"fileThemes":{"old.tsqx":"classic"}}');
+    const src = '~triangle A B C\nA--B / key\n';
+    const old = path.join(dir, 'old.tsqx');
+    const fresh = path.join(dir, 'new.tsqx');
+    assert.equal(resolveEffectiveTheme('auto', src, old, dir, true), 'classic');
+    const theme = resolveEffectiveTheme('auto', src, fresh, dir, true);
+    assert.equal(theme, 'okabe-ito');
+    assert.equal(resolveEffectiveTheme('none', src, fresh, dir), 'none');
+    assert.equal(resolveEffectiveTheme('print', src, old, dir), 'print');
+    assert.equal(resolveEffectiveTheme('auto', 'A--B / blue # / key', fresh, dir), 'none');
+    const native = evaluateTsqxNative(src, { theme });
+    assert.equal(native.scene?.shapes[0].stroke?.color, '#D55E00');
+    assert.ok(renderInstantPreview(src).svg?.includes('#D55E00'));
+    assert.ok(fs.readFileSync(DEFAULT_LDGEO_PATH, 'utf8').includes('if (raw == "") return "okabe-ito";'));
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true });
+  }
+});

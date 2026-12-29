@@ -981,13 +981,13 @@ async function selectDiagramTheme(settingsView: TsqxSidebarProvider): Promise<vo
 	const config = getConfig(uri);
 	const current = normalizeThemeSetting(config.get<string>('theme', 'auto'));
 	const choices: Array<vscode.QuickPickItem & { value: TsqxThemeSetting }> = [
-		{ label: 'auto', description: 'Detect .tsqxrc.json / project.yaml, or classic when semantic tokens appear', value: 'auto' },
+		{ label: 'auto', description: 'Detect .tsqxrc.json / project.yaml, or okabe-ito when semantic tokens appear', value: 'auto' },
 		{ label: 'latte', description: '05 Catppuccin Latte', value: 'latte' },
 		{ label: 'tol-muted', description: '06 Paul Tol Muted', value: 'tol-muted' },
 		{ label: 'okabe-ito', description: '07 Okabe–Ito', value: 'okabe-ito' },
 		{ label: 'matlab', description: 'S3 MATLAB Legacy ColorOrder', value: 'matlab' },
 		{ label: 'colormath', description: 'ColorMath LaTeX class palette (BNUBlue, Orange, SYUSGreen, THUPurple)', value: 'colormath' },
-		{ label: 'classic', description: 'Compatibility · Default olympiad handout theme (charcoal, academic blue, crimson)', value: 'classic' },
+		{ label: 'classic', description: 'Compatibility · Original olympiad handout theme (charcoal, academic blue, crimson)', value: 'classic' },
 		{ label: 'print', description: 'Compatibility · Monochrome high-contrast exam theme (solid light grays, distinct dash styles)', value: 'print' },
 		{ label: 'flexoki', description: 'Compatibility · Warm ink-on-paper low-glare palette', value: 'flexoki' },
 		{ label: 'slides', description: 'Compatibility · Bold 16:9 classroom projection palette (+40% stroke & 11pt labels)', value: 'slides' },

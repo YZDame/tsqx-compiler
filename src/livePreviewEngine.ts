@@ -1,5 +1,5 @@
 import { NAMED_COLORS, semanticPens } from './nativeEngine';
-import { TsqxThemePreset, usesLdgeoFeatures } from './themes';
+import { DEFAULT_SEMANTIC_THEME, TsqxThemePreset, usesLdgeoFeatures } from './themes';
 import { transpileTsqx } from './transpiler';
 
 export interface Pair {
@@ -579,7 +579,7 @@ export function renderInstantPreview(
   options: { theme?: TsqxThemePreset; softLabel?: boolean } = {}
 ): InstantPreviewResult {
   const started = performance.now();
-  const theme: TsqxThemePreset = options.theme ?? (usesLdgeoFeatures(source) ? 'classic' : 'none');
+  const theme: TsqxThemePreset = options.theme ?? (usesLdgeoFeatures(source) ? DEFAULT_SEMANTIC_THEME : 'none');
 
   let asyBody: string;
   try {

@@ -75,14 +75,16 @@ export function normalizeScaleSetting(value: unknown): TsqxScaleSetting {
   return 'default';
 }
 
+export const DEFAULT_SEMANTIC_THEME = 'okabe-ito';
+
 export function usesLdgeoFeatures(source: string): boolean {
-  return LDGEO_FEATURE_RE.test(source);
+  return LDGEO_FEATURE_RE.test(source.replace(/"(?:\\.|[^"\\\n])*"|#.*|\/\/.*/g, ''));
 }
 
 export function discoverProjectTheme(tsqxFilePath: string, stopAt?: string, useCache = false): TsqxThemePreset | undefined {
   const startDir = path.resolve(path.dirname(tsqxFilePath));
   const stopDir = stopAt ? path.resolve(stopAt) : undefined;
-  const cacheKey = `${startDir}\0${stopDir ?? ''}`;
+  const cacheKey = `${path.resolve(tsqxFilePath)}\0${stopDir ?? ''}`;
   if (useCache) {
     const cached = projectThemeCache.get(cacheKey);
     if (cached && Date.now() - cached.checkedAt < PROJECT_THEME_CACHE_TTL_MS) {
@@ -97,7 +99,13 @@ export function discoverProjectTheme(tsqxFilePath: string, stopAt?: string, useC
     const rcPath = path.join(current, '.tsqxrc.json');
     if (fs.existsSync(rcPath)) {
       try {
-        const parsed = JSON.parse(fs.readFileSync(rcPath, 'utf8')) as { theme?: unknown };
+        const parsed = JSON.parse(fs.readFileSync(rcPath, 'utf8')) as { theme?: unknown; fileThemes?: Record<string, unknown> };
+        const relative = path.relative(current, tsqxFilePath).split(path.sep).join('/');
+        const pin = parsed.fileThemes?.[relative];
+        if (isThemePreset(pin)) {
+          discovered = pin;
+          break;
+        }
         if (isThemePreset(parsed.theme)) {
           discovered = parsed.theme;
           break;
@@ -157,7 +165,7 @@ export function resolveEffectiveTheme(
   if (projectTheme) {
     return projectTheme;
   }
-  return usesLdgeoFeatures(source) ? 'classic' : 'none';
+  return usesLdgeoFeatures(source) ? DEFAULT_SEMANTIC_THEME : 'none';
 }
 
 export function inlineLdgeoIntoAsy(asySource: string, ldgeoPath: string, theme: Exclude<TsqxThemePreset, 'none'>): string {

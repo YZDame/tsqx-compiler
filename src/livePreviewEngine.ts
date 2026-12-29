@@ -1,4 +1,4 @@
-import { semanticPens } from './nativeEngine';
+import { NAMED_COLORS, semanticPens } from './nativeEngine';
 import { TsqxThemePreset, usesLdgeoFeatures } from './themes';
 import { transpileTsqx } from './transpiler';
 
@@ -305,7 +305,7 @@ function buildThemePens(theme: TsqxThemePreset): Record<string, PenStyle> {
     yellow: baseDefault('#ffff00'),
     orange: baseDefault('#ff8000'),
     purple: baseDefault('#800080'),
-    brown: baseDefault('#804000'),
+    brown: baseDefault(NAMED_COLORS.brown),
     cyan: baseDefault('#00ffff'),
     magenta: baseDefault('#ff00ff'),
     gray: baseDefault('#808080'),
@@ -1385,10 +1385,29 @@ function renderDrawsToSvg(draws: DrawOp[]): string {
 
   const targetWidthPx = 420;
   const scale = targetWidthPx / (maxX - minX);
-  const svgW = Math.round((maxX - minX) * scale * 10) / 10;
-  const svgH = Math.round((maxY - minY) * scale * 10) / 10;
-  const tx = (x: number) => ((x - minX) * scale).toFixed(2);
-  const ty = (y: number) => ((maxY - y) * scale).toFixed(2);
+  // Direction multipliers are in screen pixels, independent of geometry scale.
+  // Reserve a full em per character plus italic overhang and script clearance.
+  const labelOffset = 11;
+  const labelSize = 13;
+  let left = 0, top = 0;
+  let right = (maxX - minX) * scale;
+  let bottom = (maxY - minY) * scale;
+  for (const op of draws) {
+    if (op.kind !== 'label') {
+      continue;
+    }
+    const x = (op.point.x - minX) * scale + op.direction.x * labelOffset;
+    const y = (maxY - op.point.y) * scale - op.direction.y * labelOffset + 4;
+    const halfWidth = Math.max(1, op.text.replace(/^\$|\$$/g, '').length) * labelSize / 2 + 3;
+    left = Math.min(left, x - halfWidth);
+    right = Math.max(right, x + halfWidth);
+    top = Math.min(top, y - labelSize - 4);
+    bottom = Math.max(bottom, y + 8);
+  }
+  const svgW = Math.round((right - left) * 10) / 10;
+  const svgH = Math.round((bottom - top) * 10) / 10;
+  const tx = (x: number) => ((x - minX) * scale - left).toFixed(2);
+  const ty = (y: number) => ((maxY - y) * scale - top).toFixed(2);
 
   const elements: string[] = [];
   const strokeAttrs = (pen: PenStyle) => {
@@ -1450,10 +1469,10 @@ function renderDrawsToSvg(draws: DrawOp[]): string {
         const r = ((op.pen.dotFactor ?? 4.2) * 0.68).toFixed(2);
         elements.push(`<circle cx="${tx(op.point.x)}" cy="${ty(op.point.y)}" r="${r}" fill="${color}"/>`);
       }
-      const xPx = Number(tx(op.point.x)) + op.direction.x * 11;
-      const yPx = Number(ty(op.point.y)) - op.direction.y * 11 + 4;
+      const xPx = Number(tx(op.point.x)) + op.direction.x * labelOffset;
+      const yPx = Number(ty(op.point.y)) - op.direction.y * labelOffset + 4;
       elements.push(
-        `<text x="${xPx.toFixed(1)}" y="${yPx.toFixed(1)}" fill="${color}" font-family="KaTeX_Math, 'Times New Roman', serif" font-size="13" text-anchor="middle">${formatMathLabel(op.text)}</text>`
+        `<text x="${xPx.toFixed(1)}" y="${yPx.toFixed(1)}" fill="${color}" font-family="KaTeX_Math, 'Times New Roman', serif" font-size="${labelSize}" text-anchor="middle">${formatMathLabel(op.text)}</text>`
       );
     }
   }

@@ -130,7 +130,7 @@ const CM_TO_PT = 72 / 2.54;
 const MM_TO_PT = 72 / 25.4;
 const IN_TO_PT = 72;
 
-const NAMED_COLORS: Readonly<Record<string, string>> = {
+export const NAMED_COLORS: Readonly<Record<string, string>> = {
   black: '#000000',
   white: '#FFFFFF',
   gray: '#808080',
@@ -155,7 +155,7 @@ const NAMED_COLORS: Readonly<Record<string, string>> = {
   yellow: '#FFFF00',
   orange: '#FF8000',
   purple: '#800080',
-  brown: '#804000',
+  brown: '#800000', // Asymptote plain_pens.asy: brown = deepred = rgb(0.5,0,0)
   pink: '#FF8080',
   olive: '#808000',
   lightred: '#FF8080',
@@ -265,7 +265,7 @@ const THEME_SPECS: Readonly<Record<TsqxThemePreset, ThemeSpec>> = {
       fillkey: makePen('#80FF80', undefined, undefined, 0.20),
       maintri: makePen('#FF0000', 1.30),
       incirc: makePen('#FF0000', 0.70),
-      related: makePen('#800000', 0.75),
+      related: makePen(NAMED_COLORS.brown, 0.75),
     },
   },
   classic: {
@@ -1765,7 +1765,7 @@ interface SceneLayout {
   readonly height: number;
 }
 
-function computeLayout(scene: NativeScene): SceneLayout {
+function computeLayout(scene: NativeScene, glyphCache?: TexGlyphCache): SceneLayout {
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
@@ -1814,7 +1814,29 @@ function computeLayout(scene: NativeScene): SceneLayout {
   const width = spanX * scale + 2 * margin;
   const height = spanY * scale + 2 * margin;
 
-  return { minX, minY, maxX, maxY, scale, margin, width, height };
+  // Label offsets are physical units. Extend only overflowing edges after scaling.
+  let left = 0, right = 0, bottom = 0, top = 0;
+  for (const label of scene.labels) {
+    const dir = abs2(label.direction) > 1e-9 ? label.direction : pt(0, 1);
+    const size = label.fontSizePt;
+    const offset = Math.max(7.5, size * 0.85);
+    const x = (label.point.x - minX) * scale + margin + dir.x * offset;
+    const y = (label.point.y - minY) * scale + margin + dir.y * offset;
+    const glyph = glyphCache?.get(label.tex, size);
+    const count = Math.max(1, label.tex.replace(/^\$|\$$/g, '').length);
+    const halfWidth = glyph ? glyph.widthPt / 2 + 1 : size * (count / 2 + 0.25);
+    const halfHeight = glyph ? glyph.heightPt / 2 + 1 : size * 0.8;
+    left = Math.max(left, halfWidth - x);
+    // PDF fallback text starts at x - 3 rather than being centered.
+    right = Math.max(right, x + Math.max(halfWidth, size * count - 3) - width);
+    bottom = Math.max(bottom, halfHeight - y);
+    top = Math.max(top, y + halfHeight - height);
+  }
+  return {
+    minX: minX - left / scale, minY: minY - bottom / scale,
+    maxX: maxX + right / scale, maxY: maxY + top / scale,
+    scale, margin, width: width + left + right, height: height + bottom + top,
+  };
 }
 
 function escapeXml(text: string): string {
@@ -1833,7 +1855,7 @@ function formatFallbackMathLabel(tex: string): string {
 }
 
 export function renderNativeSvg(scene: NativeScene, glyphCache?: TexGlyphCache): NativeSvgOutput {
-  const layout = computeLayout(scene);
+  const layout = computeLayout(scene, glyphCache);
   const tx = (x: number) => (x - layout.minX) * layout.scale + layout.margin;
   const ty = (y: number) => (layout.maxY - y) * layout.scale + layout.margin;
 

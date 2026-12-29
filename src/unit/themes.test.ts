@@ -1,4 +1,4 @@
-import { semanticPens } from '../nativeEngine';
+import { evaluateTsqxNative, renderNativeSvg, semanticPens } from '../nativeEngine';
 import { renderInstantPreview } from '../livePreviewEngine';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -81,4 +81,34 @@ test('atlas colors and role semantics agree with the bundled ldgeo source', () =
   assert.equal(evan.incirc.color, '#FF0000');
   assert.equal(evan.incirc.dash, undefined);
   assert.notDeepEqual(evan.claim.dash, evan.aux.dash);
+});
+
+test('Evan related matches Asymptote brown in native and live rendering', () => {
+  const source = '~triangle A B C\nA--B / brown\nB--C / related\n';
+  const result = evaluateTsqxNative(source, { theme: 'evan' });
+  assert.ok(result.supported && result.scene);
+  assert.deepEqual(result.scene.shapes.map(shape => shape.stroke?.color), ['#800000', '#800000']);
+  const svg = renderInstantPreview(source, { theme: 'evan' }).svg!;
+  assert.equal(svg.match(/stroke="#800000"/g)?.length, 2);
+});
+
+test('scaled labels stay inside live and native SVG bounds on all four sides', () => {
+  for (const source of [
+    'A = (0,0)\nB 3E = (100,0)\nA--B\n',
+    'A 5W = (0,0)\nLong 4E = (100,0)\nA--Long\n',
+    'A 5S = (0,0)\nB 5N = (0,100)\nA--B\n',
+  ]) {
+    const result = evaluateTsqxNative(source, { theme: 'evan' });
+    assert.ok(result.supported && result.scene);
+    for (const svg of [renderInstantPreview(source).svg!, renderNativeSvg(result.scene).svg]) {
+      const [, width, height] = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg)!;
+      const labels = [...svg.matchAll(/<text x="([-\d.]+)" y="([-\d.]+)"/g)];
+      assert.equal(labels.length, 2);
+      for (const [, x, y] of labels) {
+        const gap = source.includes('Long') && Number(x) > Number(width) / 2 ? 16 : 5;
+        assert.ok(Number(x) >= gap && Number(x) + gap <= Number(width));
+        assert.ok(Number(y) >= 10 && Number(y) + 4 <= Number(height));
+      }
+    }
+  }
 });

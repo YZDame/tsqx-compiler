@@ -218,6 +218,25 @@ function grayHex(level: number): string {
 const DASHED = [4, 4] as const;
 const DOTTED = [0.8, 2.4] as const;
 
+function atlasTheme(given: string, aux: string, key: string, accent: string, circ: string, circ2: string): ThemeSpec {
+  return {
+    defaultColor: given, defaultWidth: 0.75, fontSizePt: 9.5, dotFactor: 4.2,
+    pens: {
+      given: makePen(given, 0.75),
+      aux: makePen(aux, 0.55, DASHED),
+      aux2: makePen(aux, 0.55, DOTTED),
+      key: makePen(key, 1.05),
+      accent: makePen(accent, 0.95),
+      circ: makePen(circ, 0.70),
+      circ2: makePen(circ2, 0.70),
+      mark: makePen(aux, 0.50),
+      fill1: makePen(circ, undefined, undefined, 0.10),
+      fill2: makePen(circ2, undefined, undefined, 0.10),
+      fillkey: makePen(key, undefined, undefined, 0.10),
+    },
+  };
+}
+
 const THEME_SPECS: Readonly<Record<TsqxThemePreset, ThemeSpec>> = {
   none: {
     defaultColor: '#000000',
@@ -225,6 +244,29 @@ const THEME_SPECS: Readonly<Record<TsqxThemePreset, ThemeSpec>> = {
     fontSizePt: 10,
     dotFactor: 6,
     pens: {},
+  },
+  latte: atlasTheme('#4C4F69', '#8C8FA1', '#D20F39', '#8839EF', '#1E66F5', '#31801E'),
+  'tol-muted': atlasTheme('#25262B', '#808080', '#882255', '#AA4499', '#332288', '#117733'),
+  'okabe-ito': atlasTheme('#222222', '#808080', '#D55E00', '#A66B00', '#0072B2', '#009E73'),
+  matlab: atlasTheme('#222222', '#808080', '#D95319', '#7E2F8E', '#0072BD', '#567E1E'),
+  evan: {
+    defaultColor: '#000000', defaultWidth: 0.75, fontSizePt: 9.5, dotFactor: 4.2,
+    pens: {
+      given: makePen('#000000', 0.75),
+      aux: makePen('#808080', 0.55, DOTTED),
+      aux2: makePen('#999999', 0.55, DASHED),
+      key: makePen('#FF0000', 1.05),
+      accent: makePen('#FF8000', 0.95),
+      circ: makePen('#0000FF', 0.70),
+      circ2: makePen('#0000FF', 0.70),
+      mark: makePen('#000000', 0.50),
+      fill1: makePen('#80FFFF', undefined, undefined, 0.20),
+      fill2: makePen('#BFBFFF', undefined, undefined, 0.20),
+      fillkey: makePen('#80FF80', undefined, undefined, 0.20),
+      maintri: makePen('#FF0000', 1.30),
+      incirc: makePen('#FF0000', 0.70),
+      related: makePen('#800000', 0.75),
+    },
   },
   classic: {
     defaultColor: '#1E242B',
@@ -322,6 +364,21 @@ const THEME_SPECS: Readonly<Record<TsqxThemePreset, ThemeSpec>> = {
     },
   },
 };
+
+// Object role and proof status are independent of the selected palette.
+export function semanticPens(theme: TsqxThemePreset): Readonly<Record<string, PenValue>> {
+  const pens = THEME_SPECS[theme].pens;
+  if (theme === 'none') {
+    return pens;
+  }
+  return {
+    maintri: pens.given,
+    incirc: pens.circ2,
+    related: pens.accent,
+    claim: { ...pens.key, dash: DASHED },
+    ...pens,
+  };
+}
 
 export function parseSizeToPt(sizeArg?: string): number {
   if (!sizeArg) {
@@ -732,7 +789,7 @@ class EvalContext {
     for (const [name, hex] of Object.entries(NAMED_COLORS)) {
       this.vars.set(name, { kind: 'pen', color: hex });
     }
-    for (const [name, pen] of Object.entries(this.themeSpec.pens)) {
+    for (const [name, pen] of Object.entries(semanticPens(theme))) {
       this.vars.set(name, pen);
     }
   }

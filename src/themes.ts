@@ -2,17 +2,13 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-export type TsqxThemePreset = 'none' | 'classic' | 'print' | 'flexoki' | 'colormath' | 'slides';
+export type TsqxThemePreset = typeof TSQX_THEME_PRESETS[number];
 export type TsqxThemeSetting = 'auto' | TsqxThemePreset;
 export type TsqxScaleSetting = 'default' | 'compact' | 'standard' | 'wide';
 
-export const TSQX_THEME_PRESETS: readonly TsqxThemePreset[] = [
-  'none',
-  'classic',
-  'print',
-  'flexoki',
-  'colormath',
-  'slides',
+export const TSQX_THEME_PRESETS = [
+  'none', 'latte', 'tol-muted', 'okabe-ito', 'matlab', 'colormath',
+  'classic', 'print', 'flexoki', 'slides', 'evan',
 ] as const;
 
 export const TSQX_SCALE_SIZES: Readonly<Record<Exclude<TsqxScaleSetting, 'default'>, string>> = {
@@ -23,11 +19,11 @@ export const TSQX_SCALE_SIZES: Readonly<Record<Exclude<TsqxScaleSetting, 'defaul
 
 export const DEFAULT_LDGEO_PATH = path.resolve(__dirname, '..', 'assets', 'ldgeo.asy');
 
-const PROJECT_YAML_THEME_RE = /^\s*tsqx_theme\s*:\s*([A-Za-z0-9_-]+)\s*(?:#.*)?$/;
+const PROJECT_YAML_THEME_RE = /^\s*tsqx_theme\s*:\s*["']?([A-Za-z0-9_-]+)["']?\s*(?:#.*)?$/;
 
 const LDGEO_FEATURE_RE = new RegExp(
   [
-    String.raw`(?:\/\s*[^#\n]*\b(?:given|aux|aux2|key|accent|circ|circ2|mark|fill1|fill2|fillkey)\b)`,
+    String.raw`(?:\/\s*[^#\n]*\b(?:given|aux|aux2|key|accent|circ|circ2|mark|fill1|fill2|fillkey|maintri|incirc|related|claim)\b)`,
     String.raw`\b(?:otherPt|other|perpPt|paraPt|bisectorPt|extBisectorPt|tangentPt|tangentPtR|rightanglemark|anglemark|pathtick|radicalAxis|check_perp|check_parallel|check_collinear|check_cyclic|check_on_circle|check_equal_dist)\b`,
   ].join('|')
 );

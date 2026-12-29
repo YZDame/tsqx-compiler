@@ -1,3 +1,4 @@
+import { semanticPens } from './nativeEngine';
 import { TsqxThemePreset, usesLdgeoFeatures } from './themes';
 import { transpileTsqx } from './transpiler';
 
@@ -425,6 +426,16 @@ function buildThemePens(theme: TsqxThemePreset): Record<string, PenStyle> {
       fillkey: { fill: '#A34315', strokeWidth: 0, fillOpacity: 0.13, strokeOpacity: 1 },
     };
   }
+  if (theme !== 'classic') {
+    const pens: Record<string, PenStyle> = { ...sharedPens };
+    for (const [name, pen] of Object.entries(semanticPens(theme))) {
+      pens[name] = pen.width === undefined
+        ? { fill: pen.color, strokeWidth: 0, fillOpacity: pen.opacity ?? 1, strokeOpacity: 1 }
+        : { ...baseDefault(pen.color!, pen.width), dash: pen.dash?.join(',') };
+    }
+    pens.defaultpen = pens.given;
+    return pens;
+  }
   // classic
   return {
     ...sharedPens,
@@ -602,14 +613,14 @@ export function renderInstantPreview(
   }
 
   const pens = buildThemePens(theme);
-  const env: Record<string, Value> = {
-    ...pens,
-    pi: Math.PI,
-    PI: Math.PI,
-    true: 1,
-    false: 0,
-    cycle: '__CYCLE__',
-    unitcircle: { kind: 'circle', center: pair(0, 0), radius: 1 },
+  if (theme !== 'none' && !pens.claim) {
+    pens.maintri = pens.given;
+    pens.incirc = pens.circ2;
+    pens.related = pens.accent;
+    pens.claim = { ...pens.key, dash: '4,4' };
+  }
+  // Qualified plain.N and plain.E must survive points named N and E.
+  const compass: Record<string, Pair> = {
     N: pair(0, 1),
     S: pair(0, -1),
     E: pair(1, 0),
@@ -618,6 +629,16 @@ export function renderInstantPreview(
     NW: unitP(pair(-1, 1)),
     SE: unitP(pair(1, -1)),
     SW: unitP(pair(-1, -1)),
+  };
+  const env: Record<string, Value> = {
+    ...pens,
+    pi: Math.PI,
+    PI: Math.PI,
+    true: 1,
+    false: 0,
+    cycle: '__CYCLE__',
+    unitcircle: { kind: 'circle', center: pair(0, 0), radius: 1 },
+    ...compass,
   };
 
   const draws: DrawOp[] = [];
@@ -679,7 +700,7 @@ export function renderInstantPreview(
           if (member?.kind !== 'id') {
             throw new UnsupportedConstructError('Invalid plain.<dir>');
           }
-          return env[member.v] ?? pair(0, 1);
+          return compass[member.v] ?? pair(0, 1);
         }
         if (name === 'path' && peek()?.kind !== 'op') {
           return '__TYPE_PATH__';
@@ -1150,7 +1171,7 @@ export function renderInstantPreview(
           if (typeof args[0] === 'string') {
             const text = args[0];
             const pt = asPair(1);
-            const direction = args.length >= 3 && isPair(args[2]) ? unitP(args[2]) : unitP(pt.x === 0 && pt.y === 0 ? pair(0, 1) : pt);
+            const direction = args.length >= 3 && isPair(args[2]) ? args[2] : unitP(pt.x === 0 && pt.y === 0 ? pair(0, 1) : pt);
             const penArg = args.find(isPen);
             draws.push({ kind: 'label', text, point: pt, direction, dot: isDot, pen: penArg ? combinePens(defaultPen, penArg) : defaultPen });
           } else {

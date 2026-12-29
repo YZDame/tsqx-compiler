@@ -82,6 +82,10 @@ export const TSQX_SEMANTIC_TOKENS: readonly TsqxSemanticToken[] = [
   { name: 'mark', role: 'Geometric mark', description: 'Thin pen for rightanglemark, anglemark, and pathtick.' },
   { name: 'fill1', role: 'Base fill', description: 'Subtle fill for the reference triangle or primary circle.' },
   { name: 'fill2', role: 'Secondary fill', description: 'Subtle fill for the incircle, orthic triangle, or second circle.' },
+  { name: 'claim', role: 'Unproved claim', description: 'Dashed key pen for a pending conclusion, independent of construction lines.' },
+  { name: 'maintri', role: 'Main triangle', description: 'Principal triangle outline.' },
+  { name: 'incirc', role: 'Incircle', description: 'Known incircle outline.' },
+  { name: 'related', role: 'Related object', description: 'Associated geometry.' },
   { name: 'fillkey', role: 'Highlight fill', description: 'Subtle emphasis fill for a target region.' },
 ] as const;
 

@@ -111,9 +111,14 @@ test('nine-point, radical axis, tangents, harmonic, and angle/tick marks resolve
   assertValidSvg(resRH.svg);
 });
 
-test('all 5 ldgeo themes and auto-theme selection apply expected palettes', () => {
+test('all ldgeo themes and auto-theme selection apply expected palettes', () => {
   const themedSource = '~triangle A B C\nH = orthocenter A B C\nA--B--C--cycle / fill1 / given\nA--H / key\n';
   const expectedKeyColors: Record<Exclude<TsqxThemePreset, 'none'>, string> = {
+    latte: '#D20F39',
+    'tol-muted': '#882255',
+    'okabe-ito': '#D55E00',
+    matlab: '#D95319',
+    evan: '#FF0000',
     classic: '#C81E3A',
     print: '#000000',
     flexoki: '#AF3029',
@@ -275,4 +280,13 @@ test('sibling tsqx-book Olympiad figures render cleanly (when workspace present)
       await fs.promises.rm(tempDir, { recursive: true, force: true });
     }
   }
+});
+
+test('qualified label directions survive points named N and E and keep their scale', () => {
+  const { svg } = renderInstantPreview('N S = (0,-1)\nE W = (-1,0)\nA 2E = (0,0)\nB N = (1,1)\n', { theme: 'latte' });
+  assert.ok(svg);
+  const dots = [...svg.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g)];
+  const labels = [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"/g)];
+  assert.equal(Math.round(Number(labels[2][1]) - Number(dots[2][1])), 22);
+  assert.ok(Number(labels[3][2]) < Number(dots[3][2]));
 });

@@ -74,7 +74,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
 | TSQX: Compile TSQX File | `Cmd+Shift+B` / `Ctrl+Shift+B` | Compile to ASY and PDF |
 | TSQX: Open Generated ASY | — | Open the generated `.asy` file beside the editor |
 | TSQX: Export Standalone ASY (Inline Theme) | — | Inline `ldgeo.asy` and the active theme into a self-contained `.asy` file for sharing |
-| TSQX: Select Diagram Theme | — | Switch between `auto`, `classic`, `print`, `flexoki`, `colormath`, `slides`, and `none` |
+| TSQX: Select Diagram Theme | — | Switch between `auto`, `latte`, `tol-muted`, `okabe-ito`, `matlab`, `colormath`, `classic`, `print`, `flexoki`, `slides`, `evan`, and `none` |
 | TSQX: Diagnose Toolchain | — | Check `tsqx` / `asy` commands, versions, and current extension settings |
 | TSQX: Show Compiler Output | — | Open detailed compiler logs |
 | TSQX: Run First-Use Setup | — | Check tools and configure output and auto-compile behavior |
@@ -100,7 +100,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
   "tsqx.pngDpi": 144,                  // PNG export resolution (72–600 DPI)
   "tsqx.outputDirectory": "",          // empty: beside source; e.g. ".tsqx-build"
   "tsqx.extraTsqxArgs": ["-p"],        // extra CLI args; each argument is a separate array item
-  "tsqx.theme": "auto",                // semantic theme: auto / classic / print / flexoki / colormath / slides / none
+  "tsqx.theme": "auto",                // semantic theme: auto / latte / tol-muted / okabe-ito / matlab / colormath / classic / print / flexoki / slides / evan / none
   "tsqx.scale": "default",             // physical width preset: default / compact (5.5cm) / standard (7.5cm) / wide (11.5cm)
   "tsqx.customLdgeoPath": "",           // optional path to a custom ldgeo.asy (empty uses bundled library)
   "tsqx.instantLivePreview": true      // Enable instant previews while editing; the saved revision upgrades to the compiled SVG
@@ -206,3 +206,9 @@ npx vsce package
 ## License
 
 [MIT](LICENSE)
+
+## LEY-6 · Select Diagram Theme
+
+05 Catppuccin Latte (`latte`) / 06 Paul Tol Muted (`tol-muted`) / 07 Okabe–Ito (`okabe-ito`) / S3 MATLAB Legacy ColorOrder (`matlab`) / ColorMath (`colormath`)
+
+Auto resolution is unchanged. Legacy IDs and evan remain available. Use claim for an unproved relation, aux for construction. Native color names remain available.

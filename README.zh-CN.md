@@ -74,7 +74,7 @@
 | TSQX: 编译 TSQX 文件 | `Cmd+Shift+B` / `Ctrl+Shift+B` | 编译为 ASY 和 PDF |
 | TSQX: 打开生成的 ASY | — | 在编辑器旁边打开生成的 `.asy` 文件 |
 | TSQX: 导出独立 ASY（内联主题） | — | 将 `ldgeo.asy` 与当前主题内联到单个 `.asy` 文件以便对外分享 |
-| TSQX: 选择图形主题 | — | 在 `auto` / `classic` / `print` / `flexoki` / `colormath` / `slides` / `none` 间切换并自动重编 |
+| TSQX: 选择图形主题 | — | 在 `auto` / `latte` / `tol-muted` / `okabe-ito` / `matlab` / `colormath` 和兼容主题 / `none` 间切换并自动重编 |
 | TSQX: 诊断工具链 | — | 检查 `tsqx` / `asy` 命令、版本和当前扩展设置 |
 | TSQX: 显示编译器输出 | — | 打开详细编译日志 |
 | TSQX: 运行首次使用设置 | — | 检查工具并设置输出位置和自动编译行为 |
@@ -100,7 +100,7 @@
   "tsqx.pngDpi": 144,                  // PNG 导出分辨率（72–600 DPI）
   "tsqx.outputDirectory": "",          // 空值：源码旁；例如 ".tsqx-build"
   "tsqx.extraTsqxArgs": ["-p"],        // 额外的 CLI 参数；每个参数单独占一个数组元素
-  "tsqx.theme": "auto",                // 语义样式主题：auto / classic / print / flexoki / colormath / slides / none
+  "tsqx.theme": "auto",                // 语义样式主题：auto / latte / tol-muted / okabe-ito / matlab / colormath / classic / print / flexoki / slides / evan / none
   "tsqx.scale": "default",             // 物理画幅预设：default / compact (5.5cm) / standard (7.5cm) / wide (11.5cm)
   "tsqx.customLdgeoPath": "",           // 可选自定义 ldgeo.asy 路径；留空使用插件内置版本
   "tsqx.instantLivePreview": true      // 启用编辑时的即时预览；保存后用对应版本的编译 SVG 更新预览
@@ -206,3 +206,9 @@ npx vsce package
 ## 许可证
 
 [MIT](LICENSE)
+
+## LEY-6 · Select Diagram Theme
+
+05 Catppuccin Latte (`latte`) / 06 Paul Tol Muted (`tol-muted`) / 07 Okabe–Ito (`okabe-ito`) / S3 MATLAB Legacy ColorOrder (`matlab`) / ColorMath (`colormath`)
+
+保留 auto 解析、历史 ID、evan 和原生命名色。待证关系用 claim，辅助构造用 aux。

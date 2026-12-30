@@ -79,7 +79,13 @@ export function extractWarmJobSpec(asySource: string): WarmJobSpec | undefined {
     return undefined;
   }
   const sizeExpr = lines[sizeIndex].trim();
-  const body = lines.slice(sizeIndex + 1).join('\n');
+  // Only skip the exact stock v2 tail. Custom directives still require isolation.
+  const v2Tail = ['usepackage("amsmath");', 'usepackage("amssymb");',
+    'settings.tex="pdflatex";', 'settings.outformat="pdf";'];
+  const isV2 = sizeIndex === 1 && lines[0] === 'import geometry;' &&
+    v2Tail.every((line, index) => lines[sizeIndex + 1 + index] === line);
+  const bodyIndex = sizeIndex + 1 + (isV2 ? v2Tail.length : 0);
+  const body = lines.slice(bodyIndex).join('\n');
   if (DISALLOWED_IN_WARM_BODY_RE.test(body)) {
     return undefined;
   }
@@ -90,7 +96,7 @@ export function extractWarmJobSpec(asySource: string): WarmJobSpec | undefined {
   return {
     sizeExpr,
     body,
-    bodyStartLine: sizeIndex + 2,
+    bodyStartLine: bodyIndex + 1,
   };
 }
 

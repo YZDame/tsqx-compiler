@@ -65,3 +65,13 @@ test('v2 output matches Python geometry and whitespace rules', { skip: !process.
   assert.equal(reference.status, 0, reference.stderr);
   assert.equal(transpileTsqxWithSourceMap(input, options).asy, reference.stdout.replace(/\r\n/g, '\n'));
 });
+
+test('nested arithmetic scales the entire reflected point in both SVG engines', () => {
+  const input = 'A = (1,0)\nB = (3,0)\nP = mult(reflpoint(A,B),2)\nQ = minus B (reflpoint A B)';
+  const native = evaluateTsqxNative(input, { theme: 'none', extraArgs: ['--v2'] });
+  assert.ok(native.scene, native.reason);
+  for (const points of [renderInstantPreview(input, { v2: true }).points, native.scene.points]) {
+    assert.deepEqual(points.P, { x: 10, y: 0 });
+    assert.deepEqual(points.Q, { x: -2, y: 0 });
+  }
+});

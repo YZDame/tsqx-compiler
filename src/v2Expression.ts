@@ -33,7 +33,7 @@ function call(name: string, args: Expr[]): Expr {
   if (op && !args.length) {
     throw new SyntaxError(name + ' needs an argument');
   }
-  return atom(op ? '(' + values.join(op) + ')' : name + '(' + values.join(', ') + ')');
+  return atom(op ? '(' + args.map(x => wrap(x)).join(op) + ')' : name + '(' + values.join(', ') + ')');
 }
 
 export function parseV2(text: string, draw: boolean, line: number, offset: number, spans: LiteralSpan[]) {

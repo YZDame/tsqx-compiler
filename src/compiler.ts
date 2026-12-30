@@ -1,6 +1,8 @@
 import { spawn } from 'child_process';
 import {
   canUseTypescriptBackend,
+  usesV2,
+  validateVersion,
   hasExplicitTsqxSizeArg,
   parseTranspilerArgs,
   transpileTsqxWithSourceMap,
@@ -139,6 +141,37 @@ function needsSourceDirectory(source: string, theme: TsqxThemePreset, ldgeoPath:
   return /^[^\S\r\n]*!/m.test(source) || (theme !== 'none' && ldgeoPath !== DEFAULT_LDGEO_PATH);
 }
 
+// Probe grammar rather than trusting package versions: the Book fork and PyPI v1
+// can report the same version, but only the fork offers an opt-in v2 grammar.
+export async function resolvePythonArgs(
+  command: string, args: readonly string[], cwd: string, timeoutMs: number, signal?: AbortSignal
+): Promise<string[]> {
+  validateVersion(args);
+  const options = { cwd, timeoutMs, signal, env: { ...process.env, TSQX_TRANSPILE_ONLY: '1' } };
+  const probe = await runProcess(command, ['-t'], { ...options, input: 'H = foot A B C\n' });
+  const nativeV2 = /projection\(B,\s*C\)\s*\*\s*A/.test(probe.stdout);
+  if (!nativeV2 && !/foot\(A,\s*B,\s*C\)/.test(probe.stdout)) {
+    throw new Error('Cannot determine Python TSQX grammar. Select the built-in TypeScript backend.');
+  }
+  const forwarded = args.filter(arg => arg !== '--v1' && arg !== '--v2');
+  if (nativeV2 !== usesV2(args)) {
+    const flag = nativeV2 ? '--v1' : '--v2';
+    const help = await runProcess(command, ['--help'], options);
+    if (!help.stdout.split(/\s+/).includes(flag)) {
+      throw new Error('Python TSQX does not support ' + flag + '. Select the built-in TypeScript backend or a matching CLI.');
+    }
+    forwarded.unshift(flag);
+  }
+  return forwarded;
+}
+
+async function runPythonTranspiler(
+  command: string, args: readonly string[], cwd: string, input: string, timeoutMs: number, signal?: AbortSignal
+): Promise<ProcessResult> {
+  const forwarded = await resolvePythonArgs(command, args, cwd, timeoutMs, signal);
+  return runProcess(command, forwarded, { cwd, timeoutMs, signal, input, env: { ...process.env, TSQX_TRANSPILE_ONLY: '1' } });
+}
+
 export async function transpileTsqxFile(
   tsqxFilePath: string,
   options: Omit<CompileOptions, 'asyPath'> & { writeToDisk?: boolean }
@@ -173,7 +206,7 @@ export async function transpileTsqxFile(
       asySource = transpiled.asy;
       lineMap = transpiled.lineMap;
     } else {
-      const tsqxResult = await runProcess(options.tsqxPath, tsqxArgs, { cwd: dir, input: source, timeoutMs, signal: options.signal, env: { ...process.env, TSQX_TRANSPILE_ONLY: '1' } });
+      const tsqxResult = await runPythonTranspiler(options.tsqxPath, tsqxArgs, dir, source, timeoutMs, options.signal);
       asySource = tsqxResult.stdout;
       stderr = tsqxResult.stderr;
     }
@@ -289,7 +322,7 @@ export async function compileTsqx(
         tsqxResult = { stdout: transpiled.asy, stderr: '' };
         asyLineMap = transpiled.lineMap;
       } else {
-        tsqxResult = await runProcess(options.tsqxPath, effectiveTsqxArgs, { cwd: dir, input: source, timeoutMs, signal: options.signal, env: { ...process.env, TSQX_TRANSPILE_ONLY: '1' } });
+        tsqxResult = await runPythonTranspiler(options.tsqxPath, effectiveTsqxArgs, dir, source, timeoutMs, options.signal);
       }
       asySource = tsqxResult.stdout;
       if (effectiveTheme !== 'none' && options.standalone) {

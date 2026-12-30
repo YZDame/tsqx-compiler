@@ -66,7 +66,7 @@ Pushing a tag like `v0.1.1` triggers `.github/workflows/release.yml`, which:
 - publishes to the VS Code Marketplace when `VSCE_PAT` is configured
 - publishes new `tsqx-compiler` and `dsh-tsqx-compiler` package versions through npm Trusted Publishing
 
-The `v0.7.0` tag is a VSIX-only release. Its tag push skips DSH packaging and npm publishing. Future tags retain the standard behavior.
+The `v0.7.0` and `v0.8.0` tags are VSIX-only releases. Their tag pushes skip DSH packaging and npm publishing. Future tags retain the standard behavior.
 
 The workflow can also be started manually for an existing tag. Manual recovery offers separate opt-in switches for Marketplace and npm publishing.
 

@@ -1719,9 +1719,10 @@ export function evaluateTsqxNative(
   source: string,
   options: NativeEvaluateOptions
 ): NativeEvaluateResult {
-  const parsedArgs = options.extraArgs ? parseTranspilerArgs(options.extraArgs) : {};
+  let parsedArgs: ReturnType<typeof parseTranspilerArgs>;
   let transpiled: { asy: string; lineMap: Map<number, number> };
   try {
+    parsedArgs = parseTranspilerArgs(options.extraArgs ?? []);
     transpiled = transpileTsqxWithSourceMap(source, {
       preamble: false,
       terse: true,

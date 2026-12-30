@@ -50,7 +50,7 @@ test('lintTsqxSource flags all four common TSQX parser traps', () => {
     '(foot A B C)--(foot B C A)',
     'A--B / aux',
     '!draw(A--B, gray(0.5));',
-  ].join('\n'));
+  ].join('\n'), false);
 
   assert.deepEqual(warnings.map(w => w.line), [1, 2, 3, 4]);
   assert.match(warnings[0].message, /parentheses after '\/'/i);

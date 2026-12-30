@@ -234,7 +234,7 @@ export function transpileTsqxWithSourceMap(source: string, options: TranspileOpt
   const literalSpans: LiteralSpan[] = [];
   for (let i = 0; i < lines.length; i++) {
     try {
-      const parsed = options.v2 ? parseV2Line(lines[i], options.softLabel ?? false, i + 1, literalSpans)
+      const parsed = options.v2 !== false ? parseV2Line(lines[i], options.softLabel ?? false, i + 1, literalSpans)
         : parseLine(lines[i], options.softLabel ?? false, i + 1);
       for (const operation of parsed) {
         operations.push(operation);
@@ -250,7 +250,7 @@ export function transpileTsqxWithSourceMap(source: string, options: TranspileOpt
   const lineMap = new Map<number, number>();
   let currentAsyLine = 1;
   if (options.preamble) {
-    const preambleText = (options.v2 ? V2_PREAMBLE : PREAMBLE).replace('%s', () => options.size ?? '8cm');
+    const preambleText = (options.v2 !== false ? V2_PREAMBLE : PREAMBLE).replace('%s', () => options.size ?? '8cm');
     result.push(preambleText);
     currentAsyLine += preambleText.split('\n').length;
   }
@@ -321,12 +321,26 @@ function readSizeArg(size: string | undefined): string {
   return size;
 }
 
+export function usesV2(args: readonly string[]): boolean {
+  return !args.includes('--v1');
+}
+
+export function validateVersion(args: readonly string[]): void {
+  const end = args.indexOf('--');
+  if (end >= 0 && args.slice(end + 1).some(arg => arg === '--v1' || arg === '--v2')) {
+    throw new SyntaxError('Place the TSQX version before --');
+  }
+  if (args.includes('--v1') && args.includes('--v2')) {
+    throw new SyntaxError('Choose only one TSQX version: --v1 or --v2');
+  }
+}
+
 export function parseTranspilerArgs(args: readonly string[]): TranspileOptions {
-  const options: TranspileOptions = {};
+  validateVersion(args);
+  const options: TranspileOptions = { v2: usesV2(args) };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--v2') {
-      options.v2 = true;
+    if (arg === '--v2' || arg === '--v1') {
       continue;
     }
     if (arg === '--' && i === args.length - 1) {

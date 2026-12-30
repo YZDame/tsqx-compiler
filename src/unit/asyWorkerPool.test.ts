@@ -16,7 +16,7 @@ import { DEFAULT_LDGEO_PATH } from '../themes';
 const hasAsy = spawnSync('asy', ['--version'], { stdio: 'ignore' }).status === 0;
 
 test('extractWarmJobSpec accepts standard TSQX preamble and rejects custom top-level directives', () => {
-  const standard = transpileTsqx('~triangle A B C\nA--B--C--cycle / blue\n', { preamble: true });
+  const standard = transpileTsqx('~triangle A B C\nA--B--C--cycle / blue\n', { preamble: true, v2: false });
   const spec = extractWarmJobSpec(standard);
   assert.ok(spec);
   assert.equal(spec.sizeExpr, 'size(8cm);');

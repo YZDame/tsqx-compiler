@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { CompilationResult } from './compiler';
 import { lintTsqxSource } from './languageModel';
 
-export function createSourceLintDiagnostics(sourceText: string, v2 = false): vscode.Diagnostic[] {
+export function createSourceLintDiagnostics(sourceText: string, v2 = true): vscode.Diagnostic[] {
   return lintTsqxSource(sourceText, v2).map(warning => {
     const range = new vscode.Range(warning.line, warning.start, warning.line, warning.end);
     const diagnostic = new vscode.Diagnostic(range, warning.message, vscode.DiagnosticSeverity.Warning);
@@ -15,7 +15,7 @@ export function createDiagnosticEntries(
   tsqxFilePath: string,
   result: CompilationResult,
   sourceText?: string,
-  v2 = false
+  v2 = true
 ): Map<string, vscode.Diagnostic[]> {
   const entries = new Map<string, vscode.Diagnostic[]>();
   entries.set(tsqxFilePath, sourceText ? createSourceLintDiagnostics(sourceText, v2) : []);

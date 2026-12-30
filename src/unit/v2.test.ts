@@ -7,7 +7,7 @@ import { renderInstantPreview } from '../livePreviewEngine';
 import { transpileTsqxWithSourceMap, parseTranspilerArgs, TranspileSyntaxError } from '../transpiler';
 
 const source = 'A = (2,3)\nB = (0,0)\nC = (4,0)\nH = foot A B C\nA--H / dashed\n';
-const options = parseTranspilerArgs(['-pt', '--v2']);
+const options = parseTranspilerArgs(['-pt']);
 
 test('v2 maps literals, definitions and labels to original lines', () => {
   const { asy, lineMap, literalSpans } = transpileTsqxWithSourceMap(source, options);
@@ -33,7 +33,7 @@ for (const v2 of [false, true]) {
       const live = renderInstantPreview(input, { v2 });
       assert.ok(live.supported, live.reason);
       assert.match(live.svg!, /<svg/);
-      const native = evaluateTsqxNative(input, { theme: 'none', extraArgs: v2 ? ['--v2'] : [] });
+      const native = evaluateTsqxNative(input, { theme: 'none', extraArgs: v2 ? [] : ['--v1'] });
       assert.ok(native.scene, native.reason);
       assert.match(renderNativeSvg(native.scene).svg, /data-tsqx-line="5"/);
       for (const points of [live.points, native.scene.points]) {
@@ -60,10 +60,11 @@ test('v2 diagnostics retain missing pen separators without legacy grammar warnin
 test('v2 output matches Python geometry and whitespace rules', { skip: !process.env.TSQX_V2_REFERENCE_PYTHON }, () => {
   const input = source + 'D = refl A B C\nX = IP A--D B--C\nY = OP (CP B A) (CR C 3)\n' +
     'Z = reflpoint A H\nT = second B A C\nP = f A -B\nQ = f A - B\n';
+  const formulas = 'M = (A+B)/2\nN = A - B\nK = f(A, B)[0]\nA--B / linewidth(2)\n';
   const reference = spawnSync(process.env.TSQX_V2_REFERENCE_PYTHON!, ['-m', 'tsqx', '-pt'],
-    { input, encoding: 'utf8', timeout: 10000 });
+    { input: input + formulas, encoding: 'utf8', timeout: 10000 });
   assert.equal(reference.status, 0, reference.stderr);
-  assert.equal(transpileTsqxWithSourceMap(input, options).asy, reference.stdout.replace(/\r\n/g, '\n'));
+  assert.equal(transpileTsqxWithSourceMap(input + formulas, options).asy, reference.stdout.replace(/\r\n/g, '\n'));
 });
 
 test('nested arithmetic scales the entire reflected point in both SVG engines', () => {
@@ -74,4 +75,19 @@ test('nested arithmetic scales the entire reflected point in both SVG engines', 
     assert.deepEqual(points.P, { x: 10, y: 0 });
     assert.deepEqual(points.Q, { x: -2, y: 0 });
   }
+});
+
+test('default grammar matches explicit v2, while legacy output and lint remain selectable', () => {
+  const raw = 'H = foot A B C\nP = A - B\nA--B / linewidth(2)';
+  const current = transpileTsqxWithSourceMap(raw);
+  assert.deepEqual(current, transpileTsqxWithSourceMap(raw, parseTranspilerArgs(['--v2'])));
+  assert.match(current.asy, /pair P = A-B;/);
+  assert.match(current.asy, /linewidth\(2\)/);
+  assert.equal(lintTsqxSource(raw).length, 0);
+  const legacy = transpileTsqxWithSourceMap(raw, parseTranspilerArgs(['-pt', '--v1']));
+  assert.match(legacy.asy, /pair H = foot\(A, B, C\);/);
+  assert.match(legacy.asy, /pair P = A\(-B\);/);
+  assert.equal(lintTsqxSource(raw, false).length, 2);
+  assert.throws(() => parseTranspilerArgs(['--v1', '--v2']), /only one/);
+  assert.throws(() => parseTranspilerArgs(['--', '--v1']), /before/);
 });

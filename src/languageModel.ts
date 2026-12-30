@@ -159,7 +159,7 @@ export function parseDefinitions(text: string): TsqxDefinition[] {
 /**
  * Detect common TSQX parser lexical traps directly on source lines before or alongside compilation.
  */
-export function lintTsqxSource(text: string, v2 = false): TsqxSourceWarning[] {
+export function lintTsqxSource(text: string, v2 = true): TsqxSourceWarning[] {
   const warnings: TsqxSourceWarning[] = [];
   const lines = text.split(/\r?\n/);
 

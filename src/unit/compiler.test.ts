@@ -48,6 +48,7 @@ test('compileTsqx passes literal arguments and replaces validated outputs', { sk
   const fixture = await createFixture();
   try {
     const tsqx = await createExecutable(fixture.dir, 'fake tsqx', `
+if (process.argv[2] === '-t') { console.log('pair H = projection(B, C)*A;'); process.exit(0); }
 let input = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', chunk => input += chunk);
@@ -88,6 +89,7 @@ test('compileTsqx creates and uses a configured output directory', { skip: proce
   try {
     const outputDirectory = path.join(fixture.dir, 'generated files');
     const tsqx = await createExecutable(fixture.dir, 'output-tsqx', `
+if (process.argv[2] === '-t') { console.log('pair H = projection(B, C)*A;'); process.exit(0); }
 process.stdin.resume();
 process.stdin.on('end', () => process.stdout.write('// generated'));`);
     const asy = await createExecutable(fixture.dir, 'output-asy', `
@@ -160,7 +162,7 @@ test('the built-in transpiler reports the source line and preserves prior output
     assert.deepEqual(result.issues, [{
       severity: 'error',
       stage: 'tsqx',
-      message: 'TSQX line 2: Unexpected end of line',
+      message: 'TSQX line 2: foot takes 3 arguments',
       targetPath: fixture.sourcePath,
       line: 2,
     }]);
@@ -245,6 +247,7 @@ test('compileTsqx updates ASY but keeps prior PDF when Asymptote fails', { skip:
   const fixture = await createFixture();
   try {
     const tsqx = await createExecutable(fixture.dir, 'working-tsqx', `
+if (process.argv[2] === '-t') { console.log('pair H = projection(B, C)*A;'); process.exit(0); }
 process.stdin.resume();
 process.stdin.on('end', () => process.stdout.write('// new asy'));`);
     const asy = await createExecutable(fixture.dir, 'failing-asy', `
@@ -364,7 +367,38 @@ async function createFixture() {
 
 async function createExecutable(dir: string, name: string, body: string): Promise<string> {
   const executablePath = path.join(dir, `${name}.mjs`);
-  await fs.promises.writeFile(executablePath, `#!/usr/bin/env node\n${body}\n`, 'utf8');
+  await fs.promises.writeFile(executablePath, `#!/usr/bin/env node
+${body}\n`, 'utf8');
   await fs.promises.chmod(executablePath, 0o755);
   return executablePath;
 }
+
+test('Python fallback translates wrapper flags and rejects unsupported grammar', { skip: process.platform === 'win32' }, async () => {
+  const fixture = await createFixture();
+  try {
+    for (const kind of ['stock', 'book', 'legacy']) {
+      const cli = await createExecutable(fixture.dir, kind, `
+const args = process.argv.slice(2);
+if (args[0] === '-t') console.log('${kind === 'stock' ? 'pair H = projection(B, C)*A;' : 'pair H = foot(A, B, C);'}');
+else if (args[0] === '--help') console.log('${kind === 'book' ? '--v2' : '--pre'}');
+else console.log(JSON.stringify(args));`);
+      for (const flags of [[], ['--v2'], ['--v1']]) {
+        const result = await transpileTsqxFile(fixture.sourcePath, {
+          tsqxPath: cli, timeout: 10, transpilerBackend: 'auto', writeToDisk: false,
+          extraArgs: ['-p', ...flags, '--custom'],
+        });
+        const v1 = flags.includes('--v1');
+        if ((kind === 'stock' && v1) || (kind === 'legacy' && !v1)) {
+          assert.equal(result.success, false);
+          assert.match(result.errors.join(' '), /does not support/);
+        } else {
+          assert.equal(result.success, true);
+          assert.deepEqual(JSON.parse(result.asySource!), kind === 'book' && !v1
+            ? ['--v2', '-p', '--custom'] : ['-p', '--custom']);
+        }
+      }
+    }
+  } finally {
+    await fixture.cleanup();
+  }
+});

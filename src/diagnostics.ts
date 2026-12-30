@@ -14,10 +14,11 @@ export function createSourceLintDiagnostics(sourceText: string, v2 = false): vsc
 export function createDiagnosticEntries(
   tsqxFilePath: string,
   result: CompilationResult,
-  sourceText?: string
+  sourceText?: string,
+  v2 = false
 ): Map<string, vscode.Diagnostic[]> {
   const entries = new Map<string, vscode.Diagnostic[]>();
-  entries.set(tsqxFilePath, sourceText ? createSourceLintDiagnostics(sourceText) : []);
+  entries.set(tsqxFilePath, sourceText ? createSourceLintDiagnostics(sourceText, v2) : []);
   entries.set(result.asyPath, []);
 
   for (const issue of result.issues) {

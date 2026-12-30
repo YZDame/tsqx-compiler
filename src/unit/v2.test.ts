@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { lintTsqxSource } from '../languageModel';
 import { evaluateTsqxNative, renderNativeSvg } from '../nativeEngine';
@@ -54,4 +55,13 @@ test('v2 groups transform chains and accepts a trailing empty outline', () => {
 
 test('v2 diagnostics retain missing pen separators without legacy grammar warnings', () => {
   assert.equal(lintTsqxSource('P = A - B\n(A)--(B) / linewidth(2)\nA--B blue', true).length, 1);
+});
+
+test('v2 output matches Python geometry and whitespace rules', { skip: !process.env.TSQX_V2_REFERENCE_PYTHON }, () => {
+  const input = source + 'D = refl A B C\nX = IP A--D B--C\nY = OP (CP B A) (CR C 3)\n' +
+    'Z = reflpoint A H\nT = second B A C\nP = f A -B\nQ = f A - B\n';
+  const reference = spawnSync(process.env.TSQX_V2_REFERENCE_PYTHON!, ['-m', 'tsqx', '-pt'],
+    { input, encoding: 'utf8', timeout: 10000 });
+  assert.equal(reference.status, 0, reference.stderr);
+  assert.equal(transpileTsqxWithSourceMap(input, options).asy, reference.stdout.replace(/\r\n/g, '\n'));
 });

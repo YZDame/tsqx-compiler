@@ -572,7 +572,7 @@ async function performCompile(
 			return { ...result, isPreviewCurrent };
 		}
 
-		const diagnosticEntries = createDiagnosticEntries(filePath, result, sourceText);
+		const diagnosticEntries = createDiagnosticEntries(filePath, result, sourceText, extraArgs.includes('--v2'));
 		for (const [targetPath, diagnostics] of diagnosticEntries) {
 			diagnosticCollection.set(vscode.Uri.file(targetPath), diagnostics);
 		}

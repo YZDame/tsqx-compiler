@@ -117,6 +117,7 @@ test('all ldgeo themes and auto-theme selection apply expected palettes', () => 
     latte: '#D20F39',
     'tol-muted': '#882255',
     'okabe-ito': '#D55E00',
+    'okabe-ito-v1': '#D55E00',
     matlab: '#D95319',
     evan: '#FF0000',
     classic: '#C81E3A',

@@ -986,6 +986,7 @@ async function selectDiagramTheme(settingsView: TsqxSidebarProvider): Promise<vo
 		{ label: 'latte', description: '05 Catppuccin Latte', value: 'latte' },
 		{ label: 'tol-muted', description: '06 Paul Tol Muted', value: 'tol-muted' },
 		{ label: 'okabe-ito', description: '07 Okabe–Ito', value: 'okabe-ito' },
+		{ label: 'okabe-ito-v1', description: 'Compatibility · original Okabe–Ito', value: 'okabe-ito-v1' },
 		{ label: 'matlab', description: 'S3 MATLAB Legacy ColorOrder', value: 'matlab' },
 		{ label: 'colormath', description: 'ColorMath LaTeX class palette (BNUBlue, Orange, SYUSGreen, THUPurple)', value: 'colormath' },
 		{ label: 'classic', description: 'Compatibility · Original olympiad handout theme (charcoal, academic blue, crimson)', value: 'classic' },

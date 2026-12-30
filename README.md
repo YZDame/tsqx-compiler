@@ -74,7 +74,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
 | TSQX: Compile TSQX File | `Cmd+Shift+B` / `Ctrl+Shift+B` | Compile to ASY and PDF |
 | TSQX: Open Generated ASY | — | Open the generated `.asy` file beside the editor |
 | TSQX: Export Standalone ASY (Inline Theme) | — | Inline `ldgeo.asy` and the active theme into a self-contained `.asy` file for sharing |
-| TSQX: Select Diagram Theme | — | Switch between `auto`, `latte`, `tol-muted`, `okabe-ito`, `matlab`, `colormath`, `classic`, `print`, `flexoki`, `slides`, `evan`, and `none` |
+| TSQX: Select Diagram Theme | — | Switch between `auto`, `latte`, `tol-muted`, `okabe-ito`, `okabe-ito-v1`, `matlab`, `colormath`, `classic`, `print`, `flexoki`, `slides`, `evan`, and `none` |
 | TSQX: Diagnose Toolchain | — | Check `tsqx` / `asy` commands, versions, and current extension settings |
 | TSQX: Show Compiler Output | — | Open detailed compiler logs |
 | TSQX: Run First-Use Setup | — | Check tools and configure output and auto-compile behavior |
@@ -100,7 +100,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
   "tsqx.pngDpi": 144,                  // PNG export resolution (72–600 DPI)
   "tsqx.outputDirectory": "",          // empty: beside source; e.g. ".tsqx-build"
   "tsqx.extraTsqxArgs": ["-p"],        // extra CLI args; each argument is a separate array item
-  "tsqx.theme": "auto",                // semantic theme: auto / latte / tol-muted / okabe-ito / matlab / colormath / classic / print / flexoki / slides / evan / none
+  "tsqx.theme": "auto",                // semantic theme: auto / latte / tol-muted / okabe-ito / okabe-ito-v1 / matlab / colormath / classic / print / flexoki / slides / evan / none
   "tsqx.scale": "default",             // physical width preset: default / compact (5.5cm) / standard (7.5cm) / wide (11.5cm)
   "tsqx.customLdgeoPath": "",           // optional path to a custom ldgeo.asy (empty uses bundled library)
   "tsqx.instantLivePreview": true      // Enable instant previews while editing; the saved revision upgrades to the compiled SVG
@@ -210,6 +210,8 @@ npx vsce package
 [MIT](LICENSE)
 
 ## LEY-6 · Select Diagram Theme
+
+In the default `okabe-ito` palette, use `circ2` for auxiliary circles (solid #009E73, 0.52 pt), `circ` or `incirc` for known circles (solid, 0.70 pt), and `mark` for right angles, arcs and ticks (#555555, 0.55 pt). Before rebuilding older Okabe–Ito diagrams, pin their paths to `okabe-ito-v1` in `.tsqxrc.json` via `fileThemes` to retain 0.70 pt auxiliary circles and 0.50 pt #808080 marks. Unpinned `okabe-ito` uses the new pens.
 
 05 Catppuccin Latte (`latte`) / 06 Paul Tol Muted (`tol-muted`) / 07 Okabe–Ito (`okabe-ito`) / S3 MATLAB Legacy ColorOrder (`matlab`) / ColorMath (`colormath`)
 

@@ -7,7 +7,7 @@ export type TsqxThemeSetting = 'auto' | TsqxThemePreset;
 export type TsqxScaleSetting = 'default' | 'compact' | 'standard' | 'wide';
 
 export const TSQX_THEME_PRESETS = [
-  'none', 'latte', 'tol-muted', 'okabe-ito', 'matlab', 'colormath',
+  'none', 'latte', 'tol-muted', 'okabe-ito', 'okabe-ito-v1', 'matlab', 'colormath',
   'classic', 'print', 'flexoki', 'slides', 'evan',
 ] as const;
 

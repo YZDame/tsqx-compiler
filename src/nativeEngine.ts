@@ -237,6 +237,8 @@ function atlasTheme(given: string, aux: string, key: string, accent: string, cir
   };
 }
 
+const originalOkabeIto = atlasTheme('#222222', '#808080', '#D55E00', '#A66B00', '#0072B2', '#009E73');
+
 const THEME_SPECS: Readonly<Record<TsqxThemePreset, ThemeSpec>> = {
   none: {
     defaultColor: '#000000',
@@ -247,7 +249,16 @@ const THEME_SPECS: Readonly<Record<TsqxThemePreset, ThemeSpec>> = {
   },
   latte: atlasTheme('#4C4F69', '#8C8FA1', '#D20F39', '#8839EF', '#1E66F5', '#31801E'),
   'tol-muted': atlasTheme('#25262B', '#808080', '#882255', '#AA4499', '#332288', '#117733'),
-  'okabe-ito': atlasTheme('#222222', '#808080', '#D55E00', '#A66B00', '#0072B2', '#009E73'),
+  'okabe-ito-v1': originalOkabeIto,
+  'okabe-ito': {
+    ...originalOkabeIto,
+    pens: {
+      ...originalOkabeIto.pens,
+      incirc: originalOkabeIto.pens.circ2,
+      circ2: makePen('#009E73', 0.52),
+      mark: makePen('#555555', 0.55),
+    },
+  },
   matlab: atlasTheme('#222222', '#808080', '#D95319', '#7E2F8E', '#0072BD', '#567E1E'),
   evan: {
     defaultColor: '#000000', defaultWidth: 0.75, fontSizePt: 9.5, dotFactor: 4.2,

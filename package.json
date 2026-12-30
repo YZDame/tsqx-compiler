@@ -418,7 +418,7 @@
           "default": [
             "-p"
           ],
-          "markdownDescription": "TSQX v2 is the default. Set `[\"-p\", \"--v1\"]` for legacy projects. The extension handles `--v1` and `--v2` before calling Python. Prefer an array such as `[\"-p\", \"-s\", \"200\"]`. String values remain supported for compatibility."
+          "markdownDescription": "Extra CLI flags forwarded to upstream `tsqx` v2.0.0 (`-p`, `-s`, `-b`, `-t`). Prefer an array such as `[\"-p\", \"-s\", \"7.5cm\"]`. String values remain supported for compatibility."
         },
         "tsqx.theme": {
           "type": "string",
@@ -453,7 +453,7 @@
             "None"
           ],
           "default": "auto",
-          "markdownDescription": "CSS-like semantic diagram theme injected via `ldgeo.asy` (`auto` checks `.tsqxrc.json` / `project.yaml`, then enables `okabe-ito` when semantic tokens or `ldgeo` helpers appear)."
+          "markdownDescription": "CSS-like semantic diagram theme applied via `book/scripts/tsqx_theme.py` (when configured/discovered) or bundled `ldgeo.asy` (`auto` checks `.tsqxrc.json` / `project.yaml`, then enables `okabe-ito` when semantic tokens or `ldgeo` helpers appear)."
         },
         "tsqx.scale": {
           "type": "string",
@@ -466,10 +466,20 @@
           "default": "default",
           "markdownDescription": "Physical canvas width preset for 1:1 LaTeX embedding (`compact` = 5.5cm, `standard` = 7.5cm, `wide` = 11.5cm). Ignored if `extraTsqxArgs` already specifies `-s`."
         },
+        "tsqx.themeScriptPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Optional path to `book/scripts/tsqx_theme.py` for `.asy` theme post-processing. Supports `${workspaceFolder}` and `${fileDirname}`. When empty, checks `TSQX_THEME_SCRIPT` and walks ancestors up to the workspace root for `book/scripts/tsqx_theme.py`, falling back to bundled `assets/ldgeo.asy` if absent."
+        },
+        "tsqx.pythonPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Optional Python interpreter used to run `book/scripts/tsqx_theme.py`. When empty, checks `TSQX_PYTHON` then defaults to `python3` (or `python` on Windows)."
+        },
         "tsqx.customLdgeoPath": {
           "type": "string",
           "default": "",
-          "description": "Optional path to a custom ldgeo.asy theme/helper file. Empty uses the bundled ldgeo.asy."
+          "description": "Optional path to a custom ldgeo.asy theme/helper file (forwarded via --ldgeo when tsqx_theme.py is active). Empty uses the default library."
         },
         "tsqx.livePreviewOnType": {
           "type": "boolean",

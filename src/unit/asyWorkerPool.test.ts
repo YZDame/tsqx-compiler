@@ -16,14 +16,7 @@ import { DEFAULT_LDGEO_PATH } from '../themes';
 const hasAsy = spawnSync('asy', ['--version'], { stdio: 'ignore' }).status === 0;
 
 test('extractWarmJobSpec accepts standard TSQX preamble and rejects custom top-level directives', () => {
-  const standard = transpileTsqx('~triangle A B C\nA--B--C--cycle / blue\n', { preamble: true, v2: false });
-  const spec = extractWarmJobSpec(standard);
-  assert.ok(spec);
-  assert.equal(spec.sizeExpr, 'size(8cm);');
-  assert.match(spec.body, /pair A = dir\(110\);/);
-  assert.ok(spec.bodyStartLine > 10);
-
-  const v2 = transpileTsqx('H = foot A B C', { preamble: true, v2: true });
+  const v2 = transpileTsqx('H = foot A B C', { preamble: true });
   const v2Spec = extractWarmJobSpec(v2);
   assert.equal(v2Spec?.bodyStartLine, 7);
   assert.ok(v2Spec?.body.startsWith('pair H = projection(B, C)*A;'));
@@ -31,6 +24,9 @@ test('extractWarmJobSpec accepts standard TSQX preamble and rejects custom top-l
 
   const customImport = transpileTsqx('!import graph;\n~triangle A B C\n', { preamble: true });
   assert.equal(extractWarmJobSpec(customImport), undefined);
+
+  const inlined = v2.replace('pair H =', '// --- Begin inlined ldgeo.asy (theme: okabe-ito) ---\n// --- End inlined ldgeo.asy ---\npair H =');
+  assert.equal(extractWarmJobSpec(inlined), undefined);
 
   const noPreamble = transpileTsqx('~triangle A B C\n', { preamble: false });
   assert.equal(extractWarmJobSpec(noPreamble), undefined);
@@ -46,7 +42,7 @@ test('WarmAsyWorker compiles consecutive themed and unthemed figures and recover
   try {
     for (let i = 0; i < 3; i += 1) {
       const tpl = FIGURE_TEMPLATES[i === 2 ? 4 : i];
-      const asySource = transpileTsqx(tpl.content, { preamble: true, v2: i === 1 });
+      const asySource = transpileTsqx(tpl.content, { preamble: true });
       const asyPath = path.join(dir, `fig_${i}.asy`);
       const pdfPath = path.join(dir, `fig_${i}.pdf`);
       await fs.promises.writeFile(asyPath, asySource, 'utf8');

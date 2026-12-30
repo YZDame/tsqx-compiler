@@ -373,31 +373,123 @@ ${body}\n`, 'utf8');
   return executablePath;
 }
 
-test('Python fallback translates wrapper flags and rejects unsupported grammar', { skip: process.platform === 'win32' }, async () => {
+test('Python backend invokes upstream tsqx directly without probes or TSQX_TRANSPILE_ONLY and rejects --v1/--v2', { skip: process.platform === 'win32' }, async () => {
   const fixture = await createFixture();
   try {
-    for (const kind of ['stock', 'book', 'legacy']) {
-      const cli = await createExecutable(fixture.dir, kind, `
+    const cli = await createExecutable(fixture.dir, 'upstream-tsqx', `
 const args = process.argv.slice(2);
-if (args[0] === '-t') console.log('${kind === 'stock' ? 'pair H = projection(B, C)*A;' : 'pair H = foot(A, B, C);'}');
-else if (args[0] === '--help') console.log('${kind === 'book' ? '--v2' : '--pre'}');
-else console.log(JSON.stringify(args));`);
-      for (const flags of [[], ['--v2'], ['--v1']]) {
-        const result = await transpileTsqxFile(fixture.sourcePath, {
-          tsqxPath: cli, timeout: 10, transpilerBackend: 'auto', writeToDisk: false,
-          extraArgs: ['-p', ...flags, '--custom'],
-        });
-        const v1 = flags.includes('--v1');
-        if ((kind === 'stock' && v1) || (kind === 'legacy' && !v1)) {
-          assert.equal(result.success, false);
-          assert.match(result.errors.join(' '), /does not support/);
-        } else {
-          assert.equal(result.success, true);
-          assert.deepEqual(JSON.parse(result.asySource!), kind === 'book' && !v1
-            ? ['--v2', '-p', '--custom'] : ['-p', '--custom']);
-        }
-      }
+if (process.env.TSQX_TRANSPILE_ONLY) {
+  console.error('TSQX_TRANSPILE_ONLY must not be set');
+  process.exit(9);
+}
+if (args[0] === '-t') {
+  console.error('probe should not run');
+  process.exit(8);
+}
+console.log(JSON.stringify(args));`);
+    const ok = await transpileTsqxFile(fixture.sourcePath, {
+      tsqxPath: cli,
+      timeout: 10,
+      transpilerBackend: 'python',
+      writeToDisk: false,
+      theme: 'none',
+      extraArgs: ['-p', '-s', '7.5cm'],
+    });
+    assert.equal(ok.success, true);
+    assert.deepEqual(JSON.parse(ok.asySource!), ['-p', '-s', '7.5cm']);
+
+    for (const bad of ['--v1', '--v2']) {
+      const rejected = await transpileTsqxFile(fixture.sourcePath, {
+        tsqxPath: cli,
+        timeout: 10,
+        transpilerBackend: 'auto',
+        writeToDisk: false,
+        extraArgs: ['-p', bad],
+      });
+      assert.equal(rejected.success, false);
+      assert.match(rejected.errors.join(' '), /no longer supported/);
     }
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('compileTsqx routes themed builds through book theme script and skips -autoimport ldgeo on asy', { skip: process.platform === 'win32' }, async () => {
+  const fixture = await createFixture();
+  try {
+    const source = '~triangle A B C\nA--B / given\n';
+    await fs.promises.writeFile(fixture.sourcePath, source, 'utf8');
+    const logPath = path.join(fixture.dir, 'calls.jsonl');
+    const themeScript = path.join(fixture.dir, 'tsqx_theme.py');
+    await fs.promises.writeFile(
+      themeScript,
+      `import json, sys\n` +
+      `raw = sys.stdin.read()\n` +
+      `open(${JSON.stringify(logPath)}, 'a').write(json.dumps({'tool': 'theme', 'argv': sys.argv[1:]}) + '\\n')\n` +
+      `sys.stdout.write(raw.replace('pair A =', '// --- Begin inlined ldgeo.asy (theme: okabe-ito) ---\\n// --- End inlined ldgeo.asy ---\\npair A ='))\n`,
+      'utf8'
+    );
+    const asy = await createExecutable(fixture.dir, 'record-asy', `
+import fs from 'node:fs';
+const args = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ tool: 'asy', argv: args }) + '\\n');
+const o = args.indexOf('-o');
+fs.writeFileSync(args[o + 1] + '.pdf', '%PDF-themed');`);
+
+    const themed = await compileTsqx(fixture.sourcePath, {
+      timeout: 10,
+      tsqxPath: 'tsqx',
+      transpilerBackend: 'typescript',
+      asyPath: asy,
+      extraArgs: ['-p'],
+      theme: 'okabe-ito',
+      themeScriptPath: themeScript,
+    });
+    assert.equal(themed.success, true, themed.errors.join('; '));
+    const calls = (await fs.promises.readFile(logPath, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+    const themeCall = calls.find(c => c.tool === 'theme');
+    const asyCall = calls.find(c => c.tool === 'asy');
+    assert.ok(themeCall, 'expected tsqx_theme.py to be called');
+    assert.ok(themeCall.argv.includes('--from-asy'));
+    assert.ok(themeCall.argv.includes('okabe-ito'));
+    assert.ok(asyCall, 'expected asy to be called');
+    assert.ok(!asyCall.argv.includes('-autoimport'), 'asy must not receive -autoimport ldgeo when script themed .asy');
+
+    // theme: 'none' bypasses tsqx_theme.py completely
+    await fs.promises.writeFile(logPath, '', 'utf8');
+    const plain = await compileTsqx(fixture.sourcePath, {
+      timeout: 10,
+      tsqxPath: 'tsqx',
+      transpilerBackend: 'typescript',
+      asyPath: asy,
+      extraArgs: ['-p'],
+      theme: 'none',
+      themeScriptPath: themeScript,
+    });
+    assert.equal(plain.success, true);
+    const plainCalls = (await fs.promises.readFile(logPath, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+    assert.equal(plainCalls.some(c => c.tool === 'theme'), false);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('compileTsqx parses upstream tsqx: line N: stderr diagnostics', { skip: process.platform === 'win32' }, async () => {
+  const fixture = await createFixture();
+  try {
+    const cli = await createExecutable(fixture.dir, 'err-tsqx', `
+console.error('tsqx: line 3: unexpected token');
+process.exit(1);`);
+    const result = await compileTsqx(fixture.sourcePath, {
+      timeout: 10,
+      tsqxPath: cli,
+      transpilerBackend: 'python',
+      asyPath: 'asy',
+      extraArgs: ['-p'],
+    });
+    assert.equal(result.success, false);
+    assert.equal(result.issues[0]?.line, 3);
+    assert.match(result.issues[0]?.message ?? '', /unexpected token/);
   } finally {
     await fixture.cleanup();
   }

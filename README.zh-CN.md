@@ -44,7 +44,7 @@
 
 ## TSQX 项目导航
 
-- **中文手册与实例**：[tsqx-book](https://github.com/YZDame/tsqx-book)（[语法参考](https://github.com/YZDame/tsqx-book/blob/main/docs/syntax-reference.md)）
+- **中文手册与实例**：[tsqx-book](https://github.com/YZDame/tsqx-book)（[语法参考](https://github.com/YZDame/tsqx-book/blob/main/book/docs/syntax-reference.md)）
 - **AI 辅助几何作图**：[tsqx-gen-skill](https://github.com/YZDame/tsqx-gen-skill)
 - **语言实现**：[vEnhance/tsqx](https://github.com/vEnhance/tsqx)（上游）
 
@@ -102,34 +102,36 @@
   "tsqx.extraTsqxArgs": ["-p"],        // 额外的 CLI 参数；每个参数单独占一个数组元素
   "tsqx.theme": "auto",                // 语义样式主题：auto / latte / tol-muted / okabe-ito / okabe-ito-v1 / matlab / colormath / classic / print / flexoki / slides / evan / none
   "tsqx.scale": "default",             // 物理画幅预设：default / compact (5.5cm) / standard (7.5cm) / wide (11.5cm)
-  "tsqx.customLdgeoPath": "",           // 可选自定义 ldgeo.asy 路径；留空使用插件内置版本
+  "tsqx.themeScriptPath": "",          // 可选 book/scripts/tsqx_theme.py 路径（留空时依次检查 TSQX_THEME_SCRIPT 与工作区上级目录）
+  "tsqx.pythonPath": "",               // 可选执行 tsqx_theme.py 的 Python 解释器（留空时检查 TSQX_PYTHON，默认 python3/python）
+  "tsqx.customLdgeoPath": "",           // 可选自定义 ldgeo.asy 路径（启用 tsqx_theme.py 时通过 --ldgeo 传入）
   "tsqx.instantLivePreview": true      // 启用编辑时的即时预览；保存后用对应版本的编译 SVG 更新预览
 }
 ```
 
-例如，使用 `["-p", "-s", "200"]` 传入尺寸参数。旧版字符串配置仍然兼容。扩展会直接启动命令，不经过 shell。
+例如，使用 `["-p", "-s", "7.5cm"]` 传入尺寸参数。旧版字符串配置仍然兼容。扩展会直接启动命令，不经过 shell。
 
-默认使用内置 TypeScript 转译器。在 `auto` 模式下，标准参数（`-p`/`--pre`、`-b`/`--soft-label`、`-t`/`--terse`、`-s`/`--size`，含 `-pts5cm` 等紧凑写法）会直接走进程内 TypeScript 转译器（零 Python 启动开销），遇到自定义上游 CLI 参数时自动无感回退至 Python `tsqx`。版权信息见[第三方声明](THIRD_PARTY_NOTICES.md)。
+默认使用内置 TypeScript 转译器。在 `auto` 模式下，标准参数（`-p`/`--pre`、`-b`/`--soft-label`、`-t`/`--terse`、`-s`/`--size`，含 `-pts5cm` 等紧凑写法）会直接走进程内 TypeScript 转译器（零 Python 启动开销），遇到自定义上游 CLI 参数时自动无感回退至上游 Python `tsqx`。版权信息见[第三方声明](THIRD_PARTY_NOTICES.md)。
 
-当 `tsqx.theme` 为 `auto` 时，扩展会先向上查找目录中的 `.tsqxrc.json`（`"theme"` 字段）或 `project.yaml`（`tsqx_theme:` 字段）；未配置时，若检测到源码使用了 `given`/`aux`/`key`/`fill1` 等语义令牌或 `otherPt`/`check_perp` 等 `ldgeo` 函数，则自动以 `okabe-ito` 主题编译期注入（`.tsqx` 源码保持零样板）。
+当 `tsqx.theme` 为 `auto` 时，扩展会先向上查找目录中的 `.tsqxrc.json`（`"theme"` 字段）或 `project.yaml`（`tsqx_theme:` 字段）；未配置时，若检测到源码使用了 `given`/`aux`/`key`/`fill1` 等语义令牌或 `otherPt`/`check_perp` 等 `ldgeo` 函数，则自动以 `okabe-ito` 主题应用（`.tsqx` 源码保持零样板）。
 
 相对输出目录以工作区根目录为基准，并保留源码的子目录结构。例如 `chapter1/figures/a.tsqx` 会输出为 `.tsqx-build/chapter1/figures/a.pdf`。同时支持绝对路径以及 `${workspaceFolder}`、`${fileDirname}` 变量。
 
 ## 图形配色
 
-默认 `okabe-ito` 下，辅助圆用 `circ2`（绿色 #009E73，0.52 pt 实线），已知圆用 `circ` 或 `incirc`（均为 0.70 pt 实线）。直角、角弧和等长刻度统一用 `mark`（#555555，0.55 pt）。旧版 Okabe–Ito 图请在重新编译前通过 `.tsqxrc.json` 的 `fileThemes` 将对应路径指定为 `okabe-ito-v1`（辅助圆 0.70 pt，标记 #808080、0.50 pt）。未固定版本的 `okabe-ito` 会使用新画笔。
+默认 `okabe-ito` 下，辅助圆用 `circ2`（绿色 #009E73，0.52 pt 实线），已知圆用 `circ` 或 `incirc`（均为 0.70 pt 实线）。直角、角弧和等长刻度统一用 `mark`（#555555，0.55 pt）。如需保留早期 Okabe–Ito 线宽与标记灰度，可在 `.tsqxrc.json` 的 `fileThemes` 中将对应路径固定为 `okabe-ito-v1`。
 
-可用配色包括 Catppuccin Latte（`latte`）、Paul Tol Muted（`tol-muted`）、Okabe–Ito（`okabe-ito`）、MATLAB Legacy ColorOrder（`matlab`）及 ColorMath（`colormath`）。
+主要配色包括 Okabe–Ito（`okabe-ito`，默认）、Catppuccin Latte（`latte`）、Paul Tol Muted（`tol-muted`）、MATLAB Legacy ColorOrder（`matlab`）及 ColorMath（`colormath`），同时保留兼容预设（`okabe-ito-v1`、`classic`、`print`、`flexoki`、`slides`、`evan`）与 `none`。
 
-普通图自动使用 none。工作区内的 `.tsqxrc.json` 可写入 `{"fileThemes":{"figures/old.tsqx":"classic"}}` 固定旧图，移动文件时同步更新相对路径。保留历史 ID、evan 和原生命名色。待证关系用 claim，辅助构造用 aux。
+启用主题且通过 `tsqx.themeScriptPath`（支持 `${workspaceFolder}` 和 `${fileDirname}`）、`TSQX_THEME_SCRIPT` 或工作区上级目录自动发现找到 `book/scripts/tsqx_theme.py` 时，扩展会将原始 `.asy` 通过管道交给 `tsqx_theme.py --from-asy --theme <theme>` 后处理，并在调用 `asy` 时跳过 `-autoimport ldgeo`（避免重复定义）；主题解析为 `none` 时完全跳过该脚本。未克隆 `tsqx-book` 的独立 Marketplace 用户会自动回退到插件内置的 `assets/ldgeo.asy`。
 
-## TSQX 版本与旧图兼容
+普通图自动使用 `none`。工作区内的 `.tsqxrc.json` 可写入 `{"fileThemes":{"figures/fig1.tsqx":"classic"}}` 固定单图主题，移动文件时同步更新相对路径。待证关系用 `claim`，辅助构造用 `aux`，原生命名色始终可用。
 
-默认使用 TSQX v2，原有 `--v2` 配置继续生效。旧项目请在重新编译前将 `"tsqx.extraTsqxArgs": ["-p", "--v1"]` 写入工作区的 `.vscode/settings.json`，并保留原有尺寸等参数。预览、诊断、导出和编译共用该选择。切换后请重新编译。语法版本与配色版本相互独立。
+## 上游 TSQX v2.0.0 对齐
 
-Python 后端会检测 CLI 的语法。上游 v2 无需版本参数，支持双版本的 tsqx-book 在 v2 模式下会收到 `--v2`。仅支持 v1 的 CLI 需要显式选择 `--v1`。若版本不匹配，请使用内置 TypeScript 后端。
+扩展统一面向上游 [vEnhance/tsqx](https://github.com/vEnhance/tsqx) `v2.0.0`（`tsqx -p`），仅使用上游标准参数（`-p`、`-s`、`-b`、`-t`），不再接受旧版版本切换参数。内置 TypeScript 转译器的表达式与算术规则已与上游 `v2.0.0` 直接对齐。
 
-`f A -B` 传两个参数，`f A - B` 表示相减。原始 Asymptote 行中的旧函数需人工检查。即时预览支持投影、反射和已支持路径的交点索引 0/1，任意数组、循环等需外部渲染。曲线近似及交点顺序可能与 Asymptote 有差异。
+`f A -B` 传两个参数，`f A - B` 表示相减。即时预览支持投影、反射和已支持路径的交点索引 0/1，任意数组、循环等需外部渲染。曲线近似及交点顺序可能与 Asymptote 有差异。
 
 ## 首次使用设置
 
@@ -137,15 +139,15 @@ Python 后端会检测 CLI 的语法。上游 v2 无需版本参数，支持双�
 
 ## 语言辅助
 
-函数代码补全和 Hover 的帮助信息包含 [TSQX 中文语法参考](https://github.com/YZDame/tsqx-book/blob/main/docs/syntax-reference.md) 与 [语义化主题指南](https://github.com/YZDame/tsqx-book/blob/main/docs/theme-guide.md) 的入口。
+函数代码补全和 Hover 的帮助信息包含 [TSQX 中文语法参考](https://github.com/YZDame/tsqx-book/blob/main/book/docs/syntax-reference.md) 与 [语义化主题指南](https://github.com/YZDame/tsqx-book/blob/main/book/docs/theme-guide.md) 的入口。
 
-补全内容包括有文档依据的 TSQX 与 `ldgeo.asy` 几何函数、当前文档已定义的点、语义令牌（`given`、`aux`、`key`、`circ`、`fill1` 等）以及颜色与画笔样式。悬停会显示函数签名、语义角色说明或最近一次点定义；“大纲”视图列出点定义；“转到定义”可跟踪当前文件中的点引用。编辑器还会对 4 类常见 TSQX 解析器词法陷阱给出实时诊断警告，并在键入时实时求值 `ldgeo.asy` 几何不变量断言（`check_perp`、`check_parallel`、`check_collinear`、`check_cyclic`、`check_on_circle`、`check_equal_dist`）。
+补全内容包括有文档依据的 TSQX 与 `ldgeo.asy` 几何函数、当前文档已定义的点、语义令牌（`given`、`aux`、`key`、`circ`、`fill1` 等）以及颜色与画笔样式。悬停会显示函数签名、语义角色说明或最近一次点定义；“大纲”视图列出点定义；“转到定义”可跟踪当前文件中的点引用。编辑器还会在描边样式前缺少 `/` 时给出实时诊断警告，并在键入时实时求值 `ldgeo.asy` 几何不变量断言（`check_perp`、`check_parallel`、`check_collinear`、`check_cyclic`、`check_on_circle`、`check_equal_dist`）。
 
-代码片段 `tsqx-line` 和 `tsqx-path-intersections` 兼容上游 TSQX 1.0.0 与新版 Python 编译器。如果旧图中的 `Line A B` 在新版编译器中报未定义，绘图时可改用 `line A B`。如果要用 `IP` 或 `OP` 求交点，可通过 `tsqx-line` 创建延长后的两个端点，再用端点连成的路径求交。
+代码片段 `tsqx-line` 和 `tsqx-path-intersections` 直接兼容上游 TSQX `v2.0.0`。如果要用 `IP` 或 `OP` 求交点，可通过 `tsqx-line` 创建延长后的两个端点，再用端点连成的路径求交。
 
 ## 错误诊断与旧版预览
 
-使用内置 TypeScript 转译器时，Asymptote 编译报错的行号会自动反向映射回原始 `.tsqx` 的准确行号，并在“问题”面板保留跳转到生成 `.asy` 精确位置的关联链接；若使用 Python CLI 后端，则回退为在 `.tsqx` 首行展示摘要并关联 `.asy` 位置。
+使用内置 TypeScript 转译器时，Asymptote 编译报错的行号（包括 `tsqx_theme.py` 内联 `ldgeo.asy` 后的偏移行号）会自动反向映射回原始 `.tsqx` 的准确行号，并在“问题”面板保留跳转到生成 `.asy` 精确位置的关联链接；上游 Python CLI 的语法报错（`tsqx: line N: ...`）也会直接映射到对应 `.tsqx` 行。
 
 如果编译失败，已打开的预览会继续显示上一次成功生成的图，同时提示“当前预览并非最新编译结果”。重新编译成功后会刷新并清除提示。
 
@@ -175,16 +177,17 @@ npm run smoke:export -- /path/to/file.pdf
 例如：
 
 ```bash
-npm run smoke:compile -- /Users/leyudame/Documents/tsqx/examples/figures/fig1.tsqx
+npm run smoke:compile -- /path/to/tsqx-book/book/examples/figures/fig1.tsqx
 ```
 
 发布流程见 [docs/RELEASE.md](./docs/RELEASE.md)。
 
 ## 工作原理
 
-1. `tsqx -p < input.tsqx > output.asy`（或使用实验性内置 TypeScript 转译器）— 生成 Asymptote 源码
-2. `asy output.asy` — 编译为 PDF
-3. PDF 被转换成缓存 SVG，供持久 Webview 预览；正式 PDF 仍可单独打开
+1. 上游 `tsqx -p < input.tsqx > output.asy`（或内置 TypeScript 转译器）— 生成原始 Asymptote 源码
+2. 启用主题且存在 `book/scripts/tsqx_theme.py` 时，通过 `tsqx_theme.py --from-asy --theme <theme>` 后处理并内联 `ldgeo.asy`（`none` 主题跳过该脚本）
+3. `asy output.asy` — 编译为 PDF（已由脚本内联主题时跳过 `-autoimport ldgeo`）
+4. PDF 被转换成缓存 SVG，供持久 Webview 预览；正式 PDF 仍可单独打开
 
 ## 活动栏
 

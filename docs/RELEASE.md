@@ -20,7 +20,7 @@ npm run smoke:compile -- /absolute/path/to/file.tsqx
 Example:
 
 ```bash
-npm run smoke:compile -- /Users/leyudame/Documents/tsqx/examples/figures/fig1.tsqx
+npm run smoke:compile -- /path/to/tsqx-book/book/examples/figures/fig1.tsqx
 ```
 
 ## Small Changes

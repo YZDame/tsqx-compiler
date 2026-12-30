@@ -1,8 +1,6 @@
 import { spawn } from 'child_process';
 import {
   canUseTypescriptBackend,
-  usesV2,
-  validateVersion,
   hasExplicitTsqxSizeArg,
   parseTranspilerArgs,
   transpileTsqxWithSourceMap,
@@ -16,6 +14,8 @@ import {
   normalizeScaleSetting,
   readLdgeoCached,
   resolveEffectiveTheme,
+  resolvePythonPath,
+  resolveThemeScriptPath,
   TSQX_SCALE_SIZES,
   TsqxScaleSetting,
   TsqxThemePreset,
@@ -65,6 +65,8 @@ export interface CompileOptions {
   theme?: TsqxThemeSetting;
   scale?: TsqxScaleSetting;
   ldgeoPath?: string;
+  themeScriptPath?: string;
+  pythonPath?: string;
   workspaceRoot?: string;
   standalone?: boolean;
   signal?: AbortSignal;
@@ -81,6 +83,8 @@ export interface TranspileFileResult {
   asySource?: string;
   lineMap?: Map<number, number>;
   needsSourceDirectory?: boolean;
+  asyAlreadyThemed?: boolean;
+  themeScriptHash?: string;
   errors: string[];
   warnings: string[];
   issues: CompilationIssue[];
@@ -141,35 +145,162 @@ function needsSourceDirectory(source: string, theme: TsqxThemePreset, ldgeoPath:
   return /^[^\S\r\n]*!/m.test(source) || (theme !== 'none' && ldgeoPath !== DEFAULT_LDGEO_PATH);
 }
 
-// Probe grammar rather than trusting package versions: the Book fork and PyPI v1
-// can report the same version, but only the fork offers an opt-in v2 grammar.
-export async function resolvePythonArgs(
-  command: string, args: readonly string[], cwd: string, timeoutMs: number, signal?: AbortSignal
-): Promise<string[]> {
-  validateVersion(args);
-  const options = { cwd, timeoutMs, signal, env: { ...process.env, TSQX_TRANSPILE_ONLY: '1' } };
-  const probe = await runProcess(command, ['-t'], { ...options, input: 'H = foot A B C\n' });
-  const nativeV2 = /projection\(B,\s*C\)\s*\*\s*A/.test(probe.stdout);
-  if (!nativeV2 && !/foot\(A,\s*B,\s*C\)/.test(probe.stdout)) {
-    throw new Error('Cannot determine Python TSQX grammar. Select the built-in TypeScript backend.');
-  }
-  const forwarded = args.filter(arg => arg !== '--v1' && arg !== '--v2');
-  if (nativeV2 !== usesV2(args)) {
-    const flag = nativeV2 ? '--v1' : '--v2';
-    const help = await runProcess(command, ['--help'], options);
-    if (!help.stdout.split(/\s+/).includes(flag)) {
-      throw new Error('Python TSQX does not support ' + flag + '. Select the built-in TypeScript backend or a matching CLI.');
+function rejectLegacyVersionFlags(args: readonly string[]): void {
+  for (const arg of args) {
+    if (arg === '--') {
+      break;
     }
-    forwarded.unshift(flag);
+    if (arg === '--v1' || arg === '--v2') {
+      throw new Error(
+        `${arg} is no longer supported. Use upstream TSQX v2.0.0 CLI flags (-p, -s, -b, -t).`
+      );
+    }
   }
-  return forwarded;
 }
 
 async function runPythonTranspiler(
   command: string, args: readonly string[], cwd: string, input: string, timeoutMs: number, signal?: AbortSignal
 ): Promise<ProcessResult> {
-  const forwarded = await resolvePythonArgs(command, args, cwd, timeoutMs, signal);
-  return runProcess(command, forwarded, { cwd, timeoutMs, signal, input, env: { ...process.env, TSQX_TRANSPILE_ONLY: '1' } });
+  rejectLegacyVersionFlags(args);
+  return runProcess(command, args, { cwd, timeoutMs, signal, input });
+}
+
+const BEGIN_LDGEO_MARKER_RE = /^\/\/ --- Begin inlined ldgeo\.asy \(theme: [^)\r\n]+\) ---[ \t]*$/;
+const END_LDGEO_MARKER_RE = /^\/\/ --- End inlined ldgeo\.asy ---[ \t]*$/;
+
+export function shiftLineMapForInlinedLdgeo(
+  rawAsy: string,
+  themedAsy: string,
+  lineMap?: ReadonlyMap<number, number>
+): Map<number, number> | undefined {
+  if (!lineMap) {
+    return undefined;
+  }
+  const themedLines = themedAsy.replace(/\r\n?/g, '\n').split('\n');
+  const beginIdx = themedLines.findIndex(line => BEGIN_LDGEO_MARKER_RE.test(line));
+  if (beginIdx < 0) {
+    return new Map(lineMap);
+  }
+  const endIdx = themedLines.findIndex((line, idx) => idx > beginIdx && END_LDGEO_MARKER_RE.test(line));
+  if (endIdx < 0) {
+    return new Map(lineMap);
+  }
+  const insertStartLine = beginIdx + 1;
+  const rawLines = rawAsy.replace(/\r\n?/g, '\n').split('\n');
+  const delta = themedLines.length - rawLines.length;
+  if (delta <= 0) {
+    return new Map(lineMap);
+  }
+  const shifted = new Map<number, number>();
+  for (const [asyLine, sourceLine] of lineMap) {
+    shifted.set(asyLine >= insertStartLine ? asyLine + delta : asyLine, sourceLine);
+  }
+  return shifted;
+}
+
+async function applyBookThemeScript(
+  rawAsy: string,
+  params: {
+    pythonPath: string;
+    themeScriptPath: string;
+    theme: TsqxThemePreset;
+    tsqxFilePath: string;
+    customLdgeoPath?: string;
+    cwd: string;
+    timeoutMs: number;
+    signal?: AbortSignal;
+  }
+): Promise<string> {
+  const args = [
+    params.themeScriptPath,
+    '--from-asy',
+    '--theme',
+    params.theme,
+    '--source',
+    params.tsqxFilePath,
+  ];
+  if (params.customLdgeoPath) {
+    args.push('--ldgeo', params.customLdgeoPath);
+  }
+  const result = await runProcess(params.pythonPath, args, {
+    cwd: params.cwd,
+    timeoutMs: params.timeoutMs,
+    signal: params.signal,
+    input: rawAsy,
+  });
+  return result.stdout;
+}
+
+function resolveOptionalCustomLdgeo(ldgeoPath: string): string | undefined {
+  return path.resolve(ldgeoPath) !== path.resolve(DEFAULT_LDGEO_PATH) ? ldgeoPath : undefined;
+}
+
+async function applyThemeToAsy(
+  rawAsy: string,
+  effectiveTheme: TsqxThemePreset,
+  tsqxFilePath: string,
+  dir: string,
+  timeoutMs: number,
+  options: {
+    ldgeoPath: string;
+    themeScriptPath?: string;
+    pythonPath?: string;
+    workspaceRoot?: string;
+    standalone?: boolean;
+    signal?: AbortSignal;
+  },
+  lineMap?: Map<number, number>
+): Promise<{
+  asySource: string;
+  lineMap?: Map<number, number>;
+  asyAlreadyThemed: boolean;
+  themeScriptHash: string;
+}> {
+  if (effectiveTheme === 'none') {
+    return { asySource: rawAsy, lineMap, asyAlreadyThemed: false, themeScriptHash: 'none' };
+  }
+
+  const explicitScript = options.themeScriptPath?.trim();
+  const resolvedScript = resolveThemeScriptPath(options.themeScriptPath, tsqxFilePath, options.workspaceRoot);
+  if (explicitScript && (!resolvedScript || !fs.existsSync(resolvedScript))) {
+    throw new Error(`Theme script not found: ${resolvedScript || explicitScript}`);
+  }
+
+  const customLdgeoPath = resolveOptionalCustomLdgeo(options.ldgeoPath);
+  if (resolvedScript && fs.existsSync(resolvedScript)) {
+    const themeScriptHash = readLdgeoCached(resolvedScript).sha256;
+    const themedAsy = await applyBookThemeScript(rawAsy, {
+      pythonPath: resolvePythonPath(options.pythonPath),
+      themeScriptPath: resolvedScript,
+      theme: effectiveTheme,
+      tsqxFilePath,
+      customLdgeoPath,
+      cwd: dir,
+      timeoutMs,
+      signal: options.signal,
+    });
+    return {
+      asySource: themedAsy,
+      lineMap: shiftLineMapForInlinedLdgeo(rawAsy, themedAsy, lineMap),
+      asyAlreadyThemed: true,
+      themeScriptHash,
+    };
+  }
+
+  if (options.standalone) {
+    if (!fs.existsSync(options.ldgeoPath)) {
+      throw new Error(`Theme library not found: ${options.ldgeoPath}`);
+    }
+    const themedAsy = inlineLdgeoIntoAsy(rawAsy, options.ldgeoPath, effectiveTheme);
+    return {
+      asySource: themedAsy,
+      lineMap: shiftLineMapForInlinedLdgeo(rawAsy, themedAsy, lineMap),
+      asyAlreadyThemed: true,
+      themeScriptHash: 'none',
+    };
+  }
+
+  return { asySource: rawAsy, lineMap, asyAlreadyThemed: false, themeScriptHash: 'none' };
 }
 
 export async function transpileTsqxFile(
@@ -211,14 +342,24 @@ export async function transpileTsqxFile(
       stderr = tsqxResult.stderr;
     }
 
-    if (effectiveTheme !== 'none' && options.standalone) {
-      if (!fs.existsSync(ldgeoPath)) {
-        throw new Error(`Theme library not found: ${ldgeoPath}`);
-      }
-      asySource = inlineLdgeoIntoAsy(asySource, ldgeoPath, effectiveTheme);
-      // Inlining shifts line numbers below size(...); drop stale lineMap for standalone output.
-      lineMap = undefined;
-    }
+    const themed = await applyThemeToAsy(
+      asySource,
+      effectiveTheme,
+      tsqxFilePath,
+      dir,
+      timeoutMs,
+      {
+        ldgeoPath,
+        themeScriptPath: options.themeScriptPath,
+        pythonPath: options.pythonPath,
+        workspaceRoot: options.workspaceRoot,
+        standalone: options.standalone,
+        signal: options.signal,
+      },
+      lineMap
+    );
+    asySource = themed.asySource;
+    lineMap = themed.lineMap;
 
     if (!asySource.trim()) {
       throw new Error('ASY output is empty');
@@ -244,6 +385,8 @@ export async function transpileTsqxFile(
       asySource,
       lineMap,
       needsSourceDirectory: needsSourceDirectory(source, effectiveTheme, ldgeoPath),
+      asyAlreadyThemed: themed.asyAlreadyThemed,
+      themeScriptHash: themed.themeScriptHash,
       issues,
       errors: [],
       warnings: issues.filter(i => i.severity === 'warning').map(i => i.message),
@@ -294,6 +437,8 @@ export async function compileTsqx(
   let effectiveTheme: TsqxThemePreset = 'none';
   let asyLineMap: Map<number, number> | undefined;
   let asySource = '';
+  let asyAlreadyThemed = false;
+  let themeScriptHash = 'none';
   let source = '';
   let effectiveTsqxArgs: string[] = [];
   let cacheKey: string | undefined;
@@ -325,13 +470,26 @@ export async function compileTsqx(
         tsqxResult = await runPythonTranspiler(options.tsqxPath, effectiveTsqxArgs, dir, source, timeoutMs, options.signal);
       }
       asySource = tsqxResult.stdout;
-      if (effectiveTheme !== 'none' && options.standalone) {
-        if (!fs.existsSync(ldgeoPath)) {
-          throw new Error(`Theme library not found: ${ldgeoPath}`);
-        }
-        asySource = inlineLdgeoIntoAsy(asySource, ldgeoPath, effectiveTheme);
-        asyLineMap = undefined;
-      }
+      const themed = await applyThemeToAsy(
+        asySource,
+        effectiveTheme,
+        tsqxFilePath,
+        dir,
+        timeoutMs,
+        {
+          ldgeoPath,
+          themeScriptPath: options.themeScriptPath,
+          pythonPath: options.pythonPath,
+          workspaceRoot: options.workspaceRoot,
+          standalone: options.standalone,
+          signal: options.signal,
+        },
+        asyLineMap
+      );
+      asySource = themed.asySource;
+      asyLineMap = themed.lineMap;
+      asyAlreadyThemed = themed.asyAlreadyThemed;
+      themeScriptHash = themed.themeScriptHash;
       await fs.promises.writeFile(tempAsyPath, asySource, 'utf8');
       await ensureNonEmptyFile(tempAsyPath, 'ASY');
       options.signal?.throwIfAborted();
@@ -373,6 +531,7 @@ export async function compileTsqx(
         ldgeoHash,
         standalone: Boolean(options.standalone),
         engineTag,
+        themeScriptHash,
       });
       const hit = await options.artifactCache.materializePdf(cacheKey, tempPdfPath);
       if (options.signal?.aborted) {
@@ -422,7 +581,7 @@ export async function compileTsqx(
     let compiledEngine: CompilationResult['engine'] = 'asymptote-cold';
     try {
       let usedWarm = false;
-      if (options.warmWorker && !options.standalone && !useSourceDirectory) {
+      if (options.warmWorker && !options.standalone && !useSourceDirectory && !asyAlreadyThemed) {
         const warmResult = await options.warmWorker.compile({
           asySource,
           asyFilePath,
@@ -445,7 +604,7 @@ export async function compileTsqx(
       if (!usedWarm) {
         const asyArgs: string[] = [];
         let asyEnv: NodeJS.ProcessEnv | undefined;
-        if (effectiveTheme !== 'none' && !options.standalone) {
+        if (effectiveTheme !== 'none' && !options.standalone && !asyAlreadyThemed) {
           if (!fs.existsSync(ldgeoPath)) {
             throw new Error(`Theme library not found: ${ldgeoPath}`);
           }
@@ -677,6 +836,17 @@ function parseCompilerOutput(
     .filter(line => line.length > 0)
     .filter(line => stage !== 'asy' || (!line.includes('Writing') && !line.includes('Output')))
     .map(line => {
+      const upstreamMatch = line.match(/^tsqx:\s*line\s+(\d+):\s*(.*)$/);
+      if (upstreamMatch) {
+        return {
+          severity,
+          stage,
+          message: upstreamMatch[2] || line,
+          targetPath: fallbackPath,
+          line: Number.parseInt(upstreamMatch[1], 10),
+          column: 1,
+        };
+      }
       const match = line.match(/^(.*?):\s*(\d+)(?:[.:](\d+))?:\s*(.*)$/);
       if (!match) {
         return { severity, stage, message: line, targetPath: fallbackPath };

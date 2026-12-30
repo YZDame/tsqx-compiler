@@ -10,6 +10,8 @@ import {
   discoverProjectTheme,
   inlineLdgeoIntoAsy,
   resolveEffectiveTheme,
+  resolvePythonPath,
+  resolveThemeScriptPath,
   usesLdgeoFeatures,
 } from '../themes';
 
@@ -168,5 +170,45 @@ test('Okabe–Ito distinguishes known circles, auxiliary circles and all three m
       assert.equal(xml.split(original ? 'stroke="#808080"' : 'stroke="#555555"').length - 1, 3);
       assert.match(xml, /stroke="#FF0000"/i);
     }
+  }
+});
+
+test('resolveThemeScriptPath handles explicit variables, env var, and ancestor auto-discovery', async () => {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'tsqx-script-'));
+  const prevEnv = process.env.TSQX_THEME_SCRIPT;
+  const prevPy = process.env.TSQX_PYTHON;
+  try {
+    const scriptPath = path.join(dir, 'book', 'scripts', 'tsqx_theme.py');
+    await fs.promises.mkdir(path.dirname(scriptPath), { recursive: true });
+    await fs.promises.writeFile(scriptPath, '#!/usr/bin/env python3\n', 'utf8');
+    const fig = path.join(dir, 'book', 'examples', 'figures', 'a.tsqx');
+    await fs.promises.mkdir(path.dirname(fig), { recursive: true });
+    await fs.promises.writeFile(fig, '~triangle A B C\n', 'utf8');
+
+    delete process.env.TSQX_THEME_SCRIPT;
+    assert.equal(resolveThemeScriptPath('', fig, dir), scriptPath);
+    assert.equal(resolveThemeScriptPath('${workspaceFolder}/book/scripts/tsqx_theme.py', fig, dir), scriptPath);
+
+    const custom = path.join(dir, 'custom.py');
+    process.env.TSQX_THEME_SCRIPT = custom;
+    assert.equal(resolveThemeScriptPath('', fig, dir), custom);
+
+    delete process.env.TSQX_PYTHON;
+    assert.ok(resolvePythonPath('').startsWith('python'));
+    process.env.TSQX_PYTHON = '/opt/custom-python';
+    assert.equal(resolvePythonPath(''), '/opt/custom-python');
+    assert.equal(resolvePythonPath('/usr/bin/python3.12'), '/usr/bin/python3.12');
+
+    // Idempotent inlineLdgeoIntoAsy replacement and strip on none
+    const raw = 'import geometry;\nsize(8cm);\nsettings.outformat="pdf";\npair A = (0,0);\n';
+    const first = inlineLdgeoIntoAsy(raw, DEFAULT_LDGEO_PATH, 'okabe-ito');
+    const second = inlineLdgeoIntoAsy(first, DEFAULT_LDGEO_PATH, 'latte');
+    assert.equal(second.split('// --- Begin inlined ldgeo.asy').length - 1, 1);
+    assert.ok(second.includes('applytheme("latte");'));
+    assert.equal(inlineLdgeoIntoAsy(second, DEFAULT_LDGEO_PATH, 'none'), raw);
+  } finally {
+    if (prevEnv === undefined) { delete process.env.TSQX_THEME_SCRIPT; } else { process.env.TSQX_THEME_SCRIPT = prevEnv; }
+    if (prevPy === undefined) { delete process.env.TSQX_PYTHON; } else { process.env.TSQX_PYTHON = prevPy; }
+    await fs.promises.rm(dir, { recursive: true, force: true });
   }
 });

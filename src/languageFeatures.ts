@@ -1,6 +1,4 @@
 import * as vscode from 'vscode';
-import { normalizeExtraArgs } from './compiler';
-import { usesV2 } from './transpiler';
 import {
   findBuiltin,
   findDefinition,
@@ -13,8 +11,8 @@ import {
 } from './languageModel';
 
 const WORD_PATTERN = /[A-Za-z][A-Za-z0-9_']*/;
-const HANDBOOK_URL = 'https://github.com/YZDame/tsqx-book/blob/main/docs/syntax-reference.md';
-const THEME_GUIDE_URL = 'https://github.com/YZDame/tsqx-book/blob/main/docs/theme-guide.md';
+const HANDBOOK_URL = 'https://github.com/YZDame/tsqx-book/blob/main/book/docs/syntax-reference.md';
+const THEME_GUIDE_URL = 'https://github.com/YZDame/tsqx-book/blob/main/book/docs/theme-guide.md';
 
 const definitionCache = new Map<string, { version: number; definitions: TsqxDefinition[] }>();
 
@@ -42,19 +40,9 @@ export function registerLanguageFeatures(context: vscode.ExtensionContext): void
   );
 }
 
-function documentUsesV2(document: vscode.TextDocument): boolean {
-  const config = vscode.workspace.getConfiguration('tsqx', document.uri);
-  return usesV2(normalizeExtraArgs(config.get('extraTsqxArgs', ['-p'])));
-}
-
-function available(name: string, v2: boolean): boolean {
-  return v2 || !['refl', 'reflpoint', 'second'].includes(name);
-}
-
 class TsqxCompletionProvider implements vscode.CompletionItemProvider {
   provideCompletionItems(document: vscode.TextDocument): vscode.CompletionItem[] {
-    const v2 = documentUsesV2(document);
-    const items = TSQX_BUILTINS.filter(item => available(item.name, v2)).map(item => {
+    const items = TSQX_BUILTINS.map(item => {
       const completion = new vscode.CompletionItem(item.name, vscode.CompletionItemKind.Function);
       completion.detail = item.signature;
       completion.documentation = new vscode.MarkdownString(
@@ -98,7 +86,7 @@ class TsqxHoverProvider implements vscode.HoverProvider {
     }
     const word = document.getText(range);
     const builtin = findBuiltin(word);
-    if (builtin && available(word, documentUsesV2(document))) {
+    if (builtin) {
       const markdown = new vscode.MarkdownString();
       markdown.appendCodeblock(builtin.signature, 'tsqx');
       markdown.appendMarkdown(`\n${builtin.description}\n\n[TSQX syntax reference](${HANDBOOK_URL})`);

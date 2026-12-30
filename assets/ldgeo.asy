@@ -1,7 +1,7 @@
 // ldgeo.asy — Shared semantic theme presets, geometry helpers, and invariant assertions for TSQX.
-// Canonical SSOT: templates/tsqx/ldgeo.asy
+// Canonical SSOT: book/templates/tsqx/ldgeo.asy
 // Usage via Asymptote CLI (zero boilerplate in .tsqx):
-//   ASYMPTOTE_DIR=/path/to/templates/tsqx asy -autoimport ldgeo -u okabe-ito -f pdf fig.asy
+//   ASYMPTOTE_DIR=/path/to/book/templates/tsqx asy -autoimport ldgeo -u okabe-ito -f pdf fig.asy
 // Supported themes: classic, print, flexoki, colormath, slides, evan, latte, tol-muted, okabe-ito (default), okabe-ito-v1, matlab.
 
 access settings;

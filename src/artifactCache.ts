@@ -12,6 +12,7 @@ export interface ArtifactCacheKeyInput {
   ldgeoHash: string;
   standalone: boolean;
   engineTag?: string;
+  themeScriptHash?: string;
 }
 
 /**
@@ -82,7 +83,7 @@ export function canonicalizeAsyForCache(asySource: string): string {
 
 export function computeArtifactCacheKey(input: ArtifactCacheKeyInput): string {
   const canonicalAsy = canonicalizeAsyForCache(input.asySource);
-  return crypto
+  const hash = crypto
     .createHash('sha256')
     .update(ARTIFACT_CACHE_VERSION)
     .update('\0')
@@ -92,7 +93,11 @@ export function computeArtifactCacheKey(input: ArtifactCacheKeyInput): string {
     .update('\0')
     .update(input.standalone ? '1' : '0')
     .update('\0')
-    .update(input.ldgeoHash)
+    .update(input.ldgeoHash);
+  if (input.themeScriptHash && input.themeScriptHash !== 'none') {
+    hash.update('\0').update('theme-script:').update(input.themeScriptHash);
+  }
+  return hash
     .update('\0')
     .update(canonicalAsy)
     .digest('hex')

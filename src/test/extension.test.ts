@@ -166,7 +166,7 @@ suite('Extension Test Suite', () => {
 				.find(item => item.source === 'TSQX Compiler (tsqx)');
 			assert.ok(diagnostic);
 			assert.strictEqual(diagnostic.range.start.line, 1);
-			assert.match(diagnostic.message, /Unexpected end of line/);
+			assert.match(diagnostic.message, /foot takes 3 arguments/);
 		} finally {
 			await config.update('transpilerBackend', previousBackend, target);
 			await fs.promises.rm(directory, { recursive: true, force: true });
@@ -176,14 +176,16 @@ suite('Extension Test Suite', () => {
 	test('provides completion, hover, symbols, and definition navigation', async () => {
 		const document = await vscode.workspace.openTextDocument({
 			language: 'tsqx',
-			content: 'A = dir 110\nP = foot A B C\nA--P / blue\n',
+			content: 'A = dir 110\nP = refl A B C\nA--P / blue\n',
 		});
 		const completions = await vscode.commands.executeCommand<vscode.CompletionList>(
 			'vscode.executeCompletionItemProvider',
 			document.uri,
 			new vscode.Position(1, 4)
 		);
-		assert.ok(completions.items.some(item => item.label === 'foot'));
+		for (const name of ['foot', 'second', 'refl', 'reflpoint']) {
+			assert.ok(completions.items.some(item => item.label === name));
+		}
 		assert.ok(completions.items.some(item => item.label === 'A'));
 
 		const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
@@ -197,6 +199,7 @@ suite('Extension Test Suite', () => {
 			.find(content => content instanceof vscode.MarkdownString);
 		assert.ok(builtinHover instanceof vscode.MarkdownString);
 		assert.ok(builtinHover.value.includes('docs/syntax-reference.md'));
+		assert.match(builtinHover.value, /refl P A B/);
 
 		const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>(
 			'vscode.executeDocumentSymbolProvider',

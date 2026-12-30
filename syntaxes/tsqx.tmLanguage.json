@@ -95,7 +95,7 @@
             "name": "keyword.operator.direct.tsqx"
         },
         "builtins": {
-            "match": "\\b(dir|incenter|circumcenter|orthocenter|centroid|midpoint|foot|extension|incircle|circumcircle|unitcircle|CP|CR|IP|OP|Line|line|interp|cycle|triangle|regular|abs|conj|reflect|rotate|shift|scale)\\b",
+            "match": "\\b(dir|incenter|circumcenter|orthocenter|centroid|midpoint|foot|refl|reflpoint|second|extension|incircle|circumcircle|unitcircle|CP|CR|IP|OP|Line|line|interp|cycle|triangle|regular|abs|conj|reflect|rotate|shift|scale)\\b",
             "name": "support.function.builtin.tsqx"
         },
         "point-reference": {

@@ -109,7 +109,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
 
 For example, use `["-p", "-s", "200"]` to pass a size. Legacy string values remain supported. Commands are executed directly without a shell.
 
-The built-in TypeScript transpiler is the default. In `auto` mode, the extension uses the built-in in-process TSQX v1.0.0 TypeScript transpiler for standard arguments (`-p`/`--pre`, `-b`/`--soft-label`, `-t`/`--terse`, `-s`/`--size`, including compact forms like `-pts5cm`) with zero Python startup overhead, and falls back automatically to the Python CLI whenever custom arguments are passed. See [third-party notices](THIRD_PARTY_NOTICES.md) for attribution.
+The built-in TypeScript transpiler is the default. In `auto` mode, the extension uses the built-in in-process TSQX TypeScript transpiler for standard arguments (`-p`/`--pre`, `-b`/`--soft-label`, `-t`/`--terse`, `-s`/`--size`, including compact forms like `-pts5cm`) with zero Python startup overhead, and falls back automatically to the Python CLI whenever custom arguments are passed. See [third-party notices](THIRD_PARTY_NOTICES.md) for attribution.
 
 With `"tsqx.theme": "auto"`, the extension first checks ancestor `.tsqxrc.json` (`theme`) and `project.yaml` (`tsqx_theme`) files; otherwise it activates `okabe-ito` automatically whenever semantic tokens (`given`, `aux`, `key`, `fill1`, ...) or `ldgeo.asy` helpers (`otherPt`, `check_perp`, ...) appear in the `.tsqx` source (keeping `.tsqx` files zero-boilerplate).
 
@@ -123,9 +123,11 @@ Available palettes include Catppuccin Latte (`latte`), Paul Tol Muted (`tol-mute
 
 Auto leaves plain diagrams unthemed. Pin older sources by relative path with `{"fileThemes":{"figures/old.tsqx":"classic"}}` in a workspace ancestor `.tsqxrc.json`. Update pins when moving files. Legacy IDs and evan remain available. Use claim for an unproved relation, aux for construction. Native color names remain available.
 
-## TSQX 2.0 compatibility
+## TSQX version and migration
 
-Set `"tsqx.extraTsqxArgs": ["-p", "--v2"]` for the built-in TypeScript backend or the matching tsqx-book fork. This selects the v2 grammar in both SVG previews, preserves numeric token spans and uses native geometry. Without this option the built-in backend retains v1. Stock upstream v2 (Python 3.11+) already defaults to v2 and does not accept the fork flag. Use the built-in backend for matching v2 live previews.
+TSQX v2 is the default. Existing `--v2` settings still work. Before rebuilding a legacy project, set `"tsqx.extraTsqxArgs": ["-p", "--v1"]` in its workspace `.vscode/settings.json`, retaining any size or other arguments. This selects the grammar for previews, diagnostics, export and compilation. Recompile after switching. Theme pins are independent of grammar.
+
+The Python backend probes the CLI grammar. Stock upstream v2 needs no version flag. The dual-mode tsqx-book CLI receives `--v2` in v2 mode. A v1-only CLI requires explicit `--v1`. Use the built-in TypeScript backend if the CLI cannot provide the requested grammar.
 
 Use `f A -B` for two arguments and `f A - B` for subtraction. Review raw Asymptote helpers manually. Instant rendering supports projection, reflection and intersection indices 0/1 for supported paths. Arbitrary arrays, loops and general Asymptote require the external renderer. Curved path approximations and intersection ordering can differ from Asymptote.
 

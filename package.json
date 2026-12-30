@@ -2,7 +2,7 @@
   "name": "tsqx-compiler",
   "displayName": "TSQX Compiler",
   "description": "Compile TSQX geometry files to Asymptote and PDF with live preview",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "publisher": "LYDT",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -418,7 +418,7 @@
           "default": [
             "-p"
           ],
-          "markdownDescription": "Extra arguments passed directly to the tsqx CLI. Prefer an array such as `[\"-p\", \"-s\", \"200\"]`. String values remain supported for compatibility."
+          "markdownDescription": "TSQX v2 is the default. Set `[\"-p\", \"--v1\"]` for legacy projects. The extension handles `--v1` and `--v2` before calling Python. Prefer an array such as `[\"-p\", \"-s\", \"200\"]`. String values remain supported for compatibility."
         },
         "tsqx.theme": {
           "type": "string",

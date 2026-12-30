@@ -14,11 +14,12 @@ import {
 	normalizeExtraArgs,
 	PdfEngineSetting,
 	shouldUseTypescriptTranspiler,
+	resolvePythonArgs,
 	TranspilerBackendSetting,
 	transpileTsqxFile,
 	runWithConcurrency,
 } from './compiler';
-import { parseTranspilerArgs, transpileTsqx } from './transpiler';
+import { parseTranspilerArgs, transpileTsqx, usesV2 } from './transpiler';
 import { createDiagnosticEntries, createSourceLintDiagnostics } from './diagnostics';
 import { CompileCoordinator } from './compileCoordinator';
 import { resolveOutputDirectory } from './outputDirectory';
@@ -340,7 +341,7 @@ export function activate(context: vscode.ExtensionContext) {
 			d => d.source !== 'TSQX Compiler (lint)'
 		);
 		diagnosticCollection.set(doc.uri, [...createSourceLintDiagnostics(doc.getText(),
-			normalizeExtraArgs(getConfig(doc.uri).get<unknown>('extraTsqxArgs', ['-p'])).includes('--v2')), ...existing]);
+			usesV2(normalizeExtraArgs(getConfig(doc.uri).get<unknown>('extraTsqxArgs', ['-p'])))), ...existing]);
 	};
 	const scheduleSourceLint = (doc: vscode.TextDocument) => {
 		if (!isTsqxFile(doc)) { return; }
@@ -426,6 +427,7 @@ export function activate(context: vscode.ExtensionContext) {
 				updateStatusBar();
 				settingsView.refresh();
 				for (const doc of vscode.workspace.textDocuments) {
+					if (e.affectsConfiguration('tsqx.extraTsqxArgs', doc.uri)) { refreshSourceLint(doc); }
 					if (isTsqxFile(doc) && previewManager.isOpen(doc.uri.fsPath)) {
 						scheduleInstantPreview(doc, 0);
 					}
@@ -572,7 +574,7 @@ async function performCompile(
 			return { ...result, isPreviewCurrent };
 		}
 
-		const diagnosticEntries = createDiagnosticEntries(filePath, result, sourceText, extraArgs.includes('--v2'));
+		const diagnosticEntries = createDiagnosticEntries(filePath, result, sourceText, usesV2(extraArgs));
 		for (const [targetPath, diagnostics] of diagnosticEntries) {
 			diagnosticCollection.set(vscode.Uri.file(targetPath), diagnostics);
 		}
@@ -960,12 +962,19 @@ async function maybeOfferSetup(
 	if (!editor || !isTsqxFile(editor.document)) {
 		return;
 	}
-	if (context.globalState.get<boolean>('setupCompleted', false)) {
+	if (context.globalState.get('setupCompleted') || context.globalState.get('setupPromptShown')) {
+		if (!context.globalState.get('v2NoticeShown')) {
+			await context.globalState.update('v2NoticeShown', true);
+			const args = normalizeExtraArgs(getConfig(editor.document.uri).get('extraTsqxArgs', ['-p']));
+			if (!args.includes('--v1') && !args.includes('--v2')) {
+				void vscode.window.showInformationMessage(
+					'TSQX now defaults to v2. For legacy diagrams, add --v1 to tsqx.extraTsqxArgs in workspace settings before rebuilding.'
+				);
+			}
+		}
 		return;
 	}
-	if (context.globalState.get<boolean>('setupPromptShown', false)) {
-		return;
-	}
+	await context.globalState.update('v2NoticeShown', true);
 	await context.globalState.update('setupPromptShown', true);
 	const choice = await vscode.window.showInformationMessage(
 		'Set up the TSQX compiler toolchain and output location?',
@@ -1165,6 +1174,11 @@ async function checkTranspiler(config: vscode.WorkspaceConfiguration, tsqxPath: 
 				resolvedPath: 'built-in',
 			};
 		}
+	}
+	try {
+		await resolvePythonArgs(tsqxPath, extraArgs, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd(), 10000);
+	} catch (error) {
+		return { label: 'tsqx', command: tsqxPath, args: ['-t'], ok: false, summary: String(error), details: [] };
 	}
 	return runToolCheck('tsqx', tsqxPath, ['--help']);
 }
@@ -1417,8 +1431,8 @@ function formatError(error: unknown): string {
 }
 
 function updateStatusBar(state?: 'compiling' | 'success' | 'error'): void {
-	const autoCompile = getConfig(vscode.window.activeTextEditor?.document.uri)
-		.get<boolean>('autoCompileOnSave', true);
+	const config = getConfig(vscode.window.activeTextEditor?.document.uri);
+	const autoCompile = config.get<boolean>('autoCompileOnSave', true);
 	if (statusResetTimer) {
 		clearTimeout(statusResetTimer);
 		statusResetTimer = undefined;
@@ -1446,6 +1460,11 @@ function updateStatusBar(state?: 'compiling' | 'success' | 'error'): void {
 			break;
 		default:
 			statusBarItem.text = autoCompile ? '$(eye) TSQX Auto' : '$(eye-closed) TSQX';
+			try {
+				statusBarItem.text += usesV2(normalizeExtraArgs(config.get('extraTsqxArgs', ['-p']))) ? ' v2' : ' v1';
+			} catch {
+				statusBarItem.text += ' (invalid arguments)';
+			}
 			statusBarItem.backgroundColor = undefined;
 			statusBarItem.tooltip = autoCompile
 				? 'Auto-compile on save: ON (click to toggle)'
@@ -1457,6 +1476,7 @@ function updateStatusBar(state?: 'compiling' | 'success' | 'error'): void {
 
 function updateStatusBarVisibility(editor?: vscode.TextEditor): void {
 	if (editor && isTsqxFile(editor.document)) {
+		updateStatusBar();
 		statusBarItem.show();
 	} else {
 		statusBarItem.hide();
@@ -1471,7 +1491,11 @@ function computeInstantPreview(filePath: string, source: string, renderSvg = tru
 	const theme = resolveEffectiveTheme(themeSetting, source, filePath, workspaceRoot, true);
 	const args = normalizeExtraArgs(config.get<unknown>('extraTsqxArgs', ['-p']));
 	if (!config.get<boolean>('livePreviewOnType', true)) {
-		return renderInstantPreview(source, { theme, ...parseTranspilerArgs(args) });
+		try {
+			return renderInstantPreview(source, { theme, ...parseTranspilerArgs(args) });
+		} catch (error) {
+			return { supported: false, reason: String(error), theme, checks: [], points: {}, elapsedMs: 0 };
+		}
 	}
 
 	const startedAt = performance.now();

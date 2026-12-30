@@ -4,6 +4,13 @@ All notable changes to the TSQX Compiler extension will be documented in this fi
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-30
+
+### Changed
+- TSQX v2 is now the default for compilation, both SVG previews and editor diagnostics. Use `"tsqx.extraTsqxArgs": ["-p", "--v1"]` in workspace settings before rebuilding legacy diagrams. Explicit `--v2` remains supported.
+- The Python backend checks CLI grammar support before compiling. Stock upstream v2 runs without a wrapper flag. Incompatible versions produce an error instead of silently switching grammar.
+- The status bar shows the selected grammar. Completion and hover help for `refl`, `reflpoint` and `second` follow that selection.
+
 ## [0.7.0] - 2026-12-30
 
 ### Added

@@ -123,9 +123,11 @@
 
 普通图自动使用 none。工作区内的 `.tsqxrc.json` 可写入 `{"fileThemes":{"figures/old.tsqx":"classic"}}` 固定旧图，移动文件时同步更新相对路径。保留历史 ID、evan 和原生命名色。待证关系用 claim，辅助构造用 aux。
 
-## TSQX 2.0 兼容模式
+## TSQX 版本与旧图兼容
 
-内置 TypeScript 后端或配套 tsqx-book 可设置 `"tsqx.extraTsqxArgs": ["-p", "--v2"]`，同时启用两种 SVG 预览的 v2 语法。默认保留 v1。上游原版 v2（Python 3.11+）无需且不接受此参数，使用内置后端可让 v2 预览与编译一致。
+默认使用 TSQX v2，原有 `--v2` 配置继续生效。旧项目请在重新编译前将 `"tsqx.extraTsqxArgs": ["-p", "--v1"]` 写入工作区的 `.vscode/settings.json`，并保留原有尺寸等参数。预览、诊断、导出和编译共用该选择。切换后请重新编译。语法版本与配色版本相互独立。
+
+Python 后端会检测 CLI 的语法。上游 v2 无需版本参数，支持双版本的 tsqx-book 在 v2 模式下会收到 `--v2`。仅支持 v1 的 CLI 需要显式选择 `--v1`。若版本不匹配，请使用内置 TypeScript 后端。
 
 `f A -B` 传两个参数，`f A - B` 表示相减。原始 Asymptote 行中的旧函数需人工检查。即时预览支持投影、反射和已支持路径的交点索引 0/1，任意数组、循环等需外部渲染。曲线近似及交点顺序可能与 Asymptote 有差异。
 

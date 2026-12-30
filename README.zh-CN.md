@@ -115,6 +115,20 @@
 
 相对输出目录以工作区根目录为基准，并保留源码的子目录结构。例如 `chapter1/figures/a.tsqx` 会输出为 `.tsqx-build/chapter1/figures/a.pdf`。同时支持绝对路径以及 `${workspaceFolder}`、`${fileDirname}` 变量。
 
+## 图形配色
+
+默认 `okabe-ito` 下，辅助圆用 `circ2`（绿色 #009E73，0.52 pt 实线），已知圆用 `circ` 或 `incirc`（均为 0.70 pt 实线）。直角、角弧和等长刻度统一用 `mark`（#555555，0.55 pt）。旧版 Okabe–Ito 图请在重新编译前通过 `.tsqxrc.json` 的 `fileThemes` 将对应路径指定为 `okabe-ito-v1`（辅助圆 0.70 pt，标记 #808080、0.50 pt）。未固定版本的 `okabe-ito` 会使用新画笔。
+
+可用配色包括 Catppuccin Latte（`latte`）、Paul Tol Muted（`tol-muted`）、Okabe–Ito（`okabe-ito`）、MATLAB Legacy ColorOrder（`matlab`）及 ColorMath（`colormath`）。
+
+普通图自动使用 none。工作区内的 `.tsqxrc.json` 可写入 `{"fileThemes":{"figures/old.tsqx":"classic"}}` 固定旧图，移动文件时同步更新相对路径。保留历史 ID、evan 和原生命名色。待证关系用 claim，辅助构造用 aux。
+
+## TSQX 2.0 兼容模式
+
+内置 TypeScript 后端或配套 tsqx-book 可设置 `"tsqx.extraTsqxArgs": ["-p", "--v2"]`，同时启用两种 SVG 预览的 v2 语法。默认保留 v1。上游原版 v2（Python 3.11+）无需且不接受此参数，使用内置后端可让 v2 预览与编译一致。
+
+`f A -B` 传两个参数，`f A - B` 表示相减。原始 Asymptote 行中的旧函数需人工检查。即时预览支持投影、反射和已支持路径的交点索引 0/1，任意数组、循环等需外部渲染。曲线近似及交点顺序可能与 Asymptote 有差异。
+
 ## 首次使用设置
 
 第一次打开 TSQX 编辑器时，扩展会询问是否运行设置向导。向导会检查所选转译器、`asy` 和 `pdftocairo`，然后让你选择将产物放在源码旁或 `.tsqx-build` 中，并设置是否保存时自动编译。之后可随时运行 **TSQX: 运行首次使用设置**。
@@ -208,17 +222,3 @@ npx vsce package
 ## 许可证
 
 [MIT](LICENSE)
-
-## LEY-6 · Select Diagram Theme
-
-默认 `okabe-ito` 下，辅助圆用 `circ2`（绿色 #009E73，0.52 pt 实线），已知圆用 `circ` 或 `incirc`（均为 0.70 pt 实线）。直角、角弧和等长刻度统一用 `mark`（#555555，0.55 pt）。旧版 Okabe–Ito 图请在重新编译前通过 `.tsqxrc.json` 的 `fileThemes` 将对应路径指定为 `okabe-ito-v1`（辅助圆 0.70 pt，标记 #808080、0.50 pt）。未固定版本的 `okabe-ito` 会使用新画笔。
-
-05 Catppuccin Latte (`latte`) / 06 Paul Tol Muted (`tol-muted`) / 07 Okabe–Ito (`okabe-ito`) / S3 MATLAB Legacy ColorOrder (`matlab`) / ColorMath (`colormath`)
-
-普通图自动使用 none。工作区内的 `.tsqxrc.json` 可写入 `{"fileThemes":{"figures/old.tsqx":"classic"}}` 固定旧图，移动文件时同步更新相对路径。保留历史 ID、evan 和原生命名色。待证关系用 claim，辅助构造用 aux。
-
-## TSQX 2.0 兼容模式
-
-内置 TypeScript 后端或配套 tsqx-book 可设置 `"tsqx.extraTsqxArgs": ["-p", "--v2"]`，同时启用两种 SVG 预览的 v2 语法。默认保留 v1。上游原版 v2（Python 3.11+）无需且不接受此参数，使用内置后端可让 v2 预览与编译一致。
-
-`f A -B` 传两个参数，`f A - B` 表示相减。原始 Asymptote 行中的旧函数需人工检查。即时预览支持投影、反射和已支持路径的交点索引 0/1，任意数组、循环等需外部渲染。曲线近似及交点顺序可能与 Asymptote 有差异。配色策略不变。

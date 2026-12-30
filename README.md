@@ -115,6 +115,20 @@ With `"tsqx.theme": "auto"`, the extension first checks ancestor `.tsqxrc.json` 
 
 Relative output directories are resolved from the workspace root. The source folder structure is retained below that directory, so `chapter1/figures/a.tsqx` becomes `.tsqx-build/chapter1/figures/a.pdf`. Absolute paths and the `${workspaceFolder}` / `${fileDirname}` variables are also supported.
 
+## Diagram Themes
+
+In the default `okabe-ito` palette, use `circ2` for auxiliary circles (solid #009E73, 0.52 pt), `circ` or `incirc` for known circles (solid, 0.70 pt), and `mark` for right angles, arcs and ticks (#555555, 0.55 pt). Before rebuilding older Okabe–Ito diagrams, pin their paths to `okabe-ito-v1` in `.tsqxrc.json` via `fileThemes` to retain 0.70 pt auxiliary circles and 0.50 pt #808080 marks. Unpinned `okabe-ito` uses the new pens.
+
+Available palettes include Catppuccin Latte (`latte`), Paul Tol Muted (`tol-muted`), Okabe–Ito (`okabe-ito`), MATLAB Legacy ColorOrder (`matlab`), and ColorMath (`colormath`).
+
+Auto leaves plain diagrams unthemed. Pin older sources by relative path with `{"fileThemes":{"figures/old.tsqx":"classic"}}` in a workspace ancestor `.tsqxrc.json`. Update pins when moving files. Legacy IDs and evan remain available. Use claim for an unproved relation, aux for construction. Native color names remain available.
+
+## TSQX 2.0 compatibility
+
+Set `"tsqx.extraTsqxArgs": ["-p", "--v2"]` for the built-in TypeScript backend or the matching tsqx-book fork. This selects the v2 grammar in both SVG previews, preserves numeric token spans and uses native geometry. Without this option the built-in backend retains v1. Stock upstream v2 (Python 3.11+) already defaults to v2 and does not accept the fork flag. Use the built-in backend for matching v2 live previews.
+
+Use `f A -B` for two arguments and `f A - B` for subtraction. Review raw Asymptote helpers manually. Instant rendering supports projection, reflection and intersection indices 0/1 for supported paths. Arbitrary arrays, loops and general Asymptote require the external renderer. Curved path approximations and intersection ordering can differ from Asymptote.
+
 ## First-Use Setup
 
 When the first TSQX editor opens, the extension offers to run setup. It checks the selected transpiler, `asy`, and `pdftocairo`, then lets you choose whether outputs stay beside source files or under `.tsqx-build`, and whether save-time compilation is enabled. Run **TSQX: Run First-Use Setup** at any time to repeat it.
@@ -208,17 +222,3 @@ npx vsce package
 ## License
 
 [MIT](LICENSE)
-
-## LEY-6 · Select Diagram Theme
-
-In the default `okabe-ito` palette, use `circ2` for auxiliary circles (solid #009E73, 0.52 pt), `circ` or `incirc` for known circles (solid, 0.70 pt), and `mark` for right angles, arcs and ticks (#555555, 0.55 pt). Before rebuilding older Okabe–Ito diagrams, pin their paths to `okabe-ito-v1` in `.tsqxrc.json` via `fileThemes` to retain 0.70 pt auxiliary circles and 0.50 pt #808080 marks. Unpinned `okabe-ito` uses the new pens.
-
-05 Catppuccin Latte (`latte`) / 06 Paul Tol Muted (`tol-muted`) / 07 Okabe–Ito (`okabe-ito`) / S3 MATLAB Legacy ColorOrder (`matlab`) / ColorMath (`colormath`)
-
-Auto leaves plain diagrams unthemed. Pin older sources by relative path with `{"fileThemes":{"figures/old.tsqx":"classic"}}` in a workspace ancestor `.tsqxrc.json`. Update pins when moving files. Legacy IDs and evan remain available. Use claim for an unproved relation, aux for construction. Native color names remain available.
-
-## TSQX 2.0 compatibility
-
-Set `"tsqx.extraTsqxArgs": ["-p", "--v2"]` for the built-in TypeScript backend or the matching tsqx-book fork. This selects the v2 grammar in both SVG previews, preserves numeric token spans and uses native geometry. Without this option the built-in backend retains v1. Stock upstream v2 (Python 3.11+) already defaults to v2 and does not accept the fork flag. Use the built-in backend for matching v2 live previews.
-
-Use `f A -B` for two arguments and `f A - B` for subtraction. Review raw Asymptote helpers manually. Instant rendering supports projection, reflection and intersection indices 0/1 for supported paths. Arbitrary arrays, loops and general Asymptote require the external renderer. Curved path approximations and intersection ordering can differ from Asymptote. Theme selection is unchanged.

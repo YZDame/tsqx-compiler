@@ -2,7 +2,7 @@
 // Canonical SSOT: templates/tsqx/ldgeo.asy
 // Usage via Asymptote CLI (zero boilerplate in .tsqx):
 //   ASYMPTOTE_DIR=/path/to/templates/tsqx asy -autoimport ldgeo -u okabe-ito -f pdf fig.asy
-// Supported themes: classic, print, flexoki, colormath, slides, evan, latte, tol-muted, okabe-ito (default), matlab.
+// Supported themes: classic, print, flexoki, colormath, slides, evan, latte, tol-muted, okabe-ito (default), okabe-ito-v1, matlab.
 
 access settings;
 
@@ -48,6 +48,8 @@ void applytheme(string name = "okabe-ito") {
   string t = _ldgeo_strip(name);
   if (t == "") t = "okabe-ito";
   ldgeo_theme = t;
+  bool originalOkabe = t == "okabe-ito-v1";
+  if (originalOkabe) t = "okabe-ito";
 
   if (t == "print") {
     defaultpen(fontsize(9.5pt) + linewidth(0.75) + black);
@@ -115,8 +117,8 @@ void applytheme(string name = "okabe-ito") {
     key     = rgb("D55E00") + linewidth(1.05);
     accent  = rgb("A66B00") + linewidth(0.95);
     circ    = rgb("0072B2") + linewidth(0.70);
-    circ2   = rgb("009E73") + linewidth(0.70);
-    mark    = rgb("808080") + linewidth(0.50);
+    circ2   = rgb("009E73") + linewidth(0.52);
+    mark    = rgb("555555") + linewidth(0.55);
     fill1   = opacity(0.10) + rgb("0072B2");
     fill2   = opacity(0.10) + rgb("009E73");
     fillkey = opacity(0.10) + rgb("D55E00");
@@ -194,13 +196,20 @@ void applytheme(string name = "okabe-ito") {
     fill2   = opacity(0.11) + rgb("5AC28D");
     fillkey = opacity(0.12) + rgb("E85D75");
   } else {
-    abort("ldgeo: unknown theme '" + t + "' (expected classic|print|flexoki|colormath|slides|evan|latte|tol-muted|okabe-ito|matlab)");
+    abort("ldgeo: unknown theme '" + t + "' (expected classic|print|flexoki|colormath|slides|evan|latte|tol-muted|okabe-ito|okabe-ito-v1|matlab)");
   }
   // All presets support the new tokens without modifying their existing pens.
   maintri = given;
   incirc = circ2;
   related = accent;
   claim = key + dashed;
+  if (t == "okabe-ito") {
+    incirc = rgb("009E73") + linewidth(0.70);
+    if (originalOkabe) {
+      circ2 = incirc;
+      mark = rgb("808080") + linewidth(0.50);
+    }
+  }
   if (t == "evan") {
     maintri = red + linewidth(1.3);
     incirc = red + linewidth(0.70); // Known circle: not dashed merely because it is an incircle.

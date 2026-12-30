@@ -1,4 +1,4 @@
-import { evaluateTsqxNative, renderNativeSvg, semanticPens } from '../nativeEngine';
+import { evaluateTsqxNative, renderNativeSvg, renderNativePdf, semanticPens } from '../nativeEngine';
 import { renderInstantPreview } from '../livePreviewEngine';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -64,6 +64,9 @@ test('atlas colors and role semantics agree with the bundled ldgeo source', () =
     for (const role of ['given', 'aux', 'aux2', 'key', 'accent', 'circ', 'circ2', 'mark', 'fill1', 'fill2', 'fillkey']) {
       const line = block.split('\n').find(row => row.trim().split(/\s/)[0] === role)!;
       assert.ok(line.includes(`rgb("${pens[role].color!.slice(1)}")`), `${theme} ${role}`);
+      if (pens[role].width !== undefined) {
+        assert.ok(line.includes(`linewidth(${pens[role].width.toFixed(2)})`), `${theme} ${role}`);
+      }
       if (role.startsWith('fill')) {
         assert.ok(line.includes(`opacity(${pens[role].opacity!.toFixed(2)})`));
       }
@@ -71,7 +74,14 @@ test('atlas colors and role semantics agree with the bundled ldgeo source', () =
     assert.equal(pens.claim.color, pens.key.color);
     assert.ok(pens.claim.dash);
     assert.notEqual(pens.claim.color, pens.aux.color);
-    assert.equal(pens.incirc, pens.circ2);
+    if (theme === 'okabe-ito') {
+      assert.equal(pens.incirc.width, 0.70);
+      assert.equal(pens.circ2.width, 0.52);
+      assert.equal(pens.mark.width, 0.55);
+      assert.equal(pens.mark.color, '#555555');
+    } else {
+      assert.equal(pens.incirc, pens.circ2);
+    }
     const svg = renderInstantPreview('~triangle A B C\nA--B / claim\nB--C / aux\n', { theme }).svg!;
     assert.ok(svg.includes(`stroke="${pens.key.color}"`));
     assert.ok(svg.includes('stroke-dasharray'));
@@ -132,5 +142,31 @@ test('auto distinguishes pinned and new files even in a cached directory', async
     assert.ok(fs.readFileSync(DEFAULT_LDGEO_PATH, 'utf8').includes('if (raw == "") return "okabe-ito";'));
   } finally {
     await fs.promises.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('Okabe–Ito distinguishes known circles, auxiliary circles and all three marks across renderers', () => {
+  const source = [
+    '~triangle A B C', 'D = foot A B C', 'circumcircle A B C / circ', 'incircle A B C / incirc',
+    'circumcircle A B D / circ2', 'rightanglemark A D C / mark', 'anglemark B A C / mark',
+    'pathtick A B 1 / mark', 'B--C / red',
+  ].join('\n');
+  for (const theme of ['okabe-ito', 'okabe-ito-v1'] as const) {
+    const original = theme === 'okabe-ito-v1';
+    const result = evaluateTsqxNative(source, { theme });
+    assert.ok(result.supported && result.scene);
+    const marks = original ? 0.50 : 0.55;
+    const widths = [0.70, 0.70, original ? 0.70 : 0.52, marks, marks, marks, 0.75];
+    const svg = renderNativeSvg(result.scene).svg;
+    const live = renderInstantPreview(source, { theme }).svg!;
+    const pdf = renderNativePdf(result.scene).toString('latin1');
+    const strokes = (xml: string) => [...xml.matchAll(/stroke-width="([\d.]+)"/g)].slice(0, 7).map(m => Number(m[1]));
+    assert.deepEqual(strokes(svg), widths);
+    assert.deepEqual(strokes(live), widths.map(w => Number((w * 1.15).toFixed(2))));
+    assert.deepEqual([...pdf.matchAll(/([\d.]+) w /g)].slice(0, 7).map(m => Number(m[1])), widths);
+    for (const xml of [svg, live]) {
+      assert.equal(xml.split(original ? 'stroke="#808080"' : 'stroke="#555555"').length - 1, 3);
+      assert.match(xml, /stroke="#FF0000"/i);
+    }
   }
 });

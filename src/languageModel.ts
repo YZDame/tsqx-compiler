@@ -81,7 +81,7 @@ export const TSQX_SEMANTIC_TOKENS: readonly TsqxSemanticToken[] = [
   { name: 'key', role: 'Primary focus (bold)', description: 'Target conclusion line, Euler line, radical axis, or polar.' },
   { name: 'accent', role: 'Secondary focus', description: 'Tangents, orthic triangle, or second highlighted locus.' },
   { name: 'circ', role: 'Primary circle', description: 'Circumcircle or primary given circle.' },
-  { name: 'circ2', role: 'Secondary circle', description: 'Incircle, nine-point circle, or auxiliary circle.' },
+  { name: 'circ2', role: 'Secondary circle', description: 'Auxiliary circle. Use incirc for a known incircle.' },
   { name: 'mark', role: 'Geometric mark', description: 'Thin pen for rightanglemark, anglemark, and pathtick.' },
   { name: 'fill1', role: 'Base fill', description: 'Subtle fill for the reference triangle or primary circle.' },
   { name: 'fill2', role: 'Secondary fill', description: 'Subtle fill for the incircle, orthic triangle, or second circle.' },

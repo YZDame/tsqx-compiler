@@ -24,11 +24,14 @@ on:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    outputs:
+      npm_ready: ${{ steps.npm_artifacts.outcome == 'success' }}
     permissions:
       contents: write
     env:
       RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-      VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      # This release ships only the VSIX. Keep normal tag behavior for future releases.
+      VSIX_ONLY: ${{ (github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name) == 'v0.7.0' && !inputs.publishNpm }}
 
     steps:
       - name: Checkout
@@ -61,15 +64,16 @@ jobs:
         run: npx vsce package -o "tsqx-compiler-${RELEASE_TAG}.vsix"
 
       - name: Build DSH plugin
-        if: ${{ hashFiles('scripts/package-dsh.mjs') != '' }}
+        if: ${{ env.VSIX_ONLY != 'true' && hashFiles('scripts/package-dsh.mjs') != '' }}
         run: npm run package:dsh
 
       - name: Pack the VS Code extension for npm
-        if: github.event_name == 'push' || inputs.publishNpm
+        if: env.VSIX_ONLY != 'true' && (github.event_name == 'push' || inputs.publishNpm)
         run: npm pack --ignore-scripts --pack-destination dist
 
       - name: Upload the verified npm packages for publishing
-        if: github.event_name == 'push' || inputs.publishNpm
+        id: npm_artifacts
+        if: env.VSIX_ONLY != 'true' && (github.event_name == 'push' || inputs.publishNpm)
         uses: actions/upload-artifact@v4
         with:
           name: npm-packages
@@ -82,7 +86,7 @@ jobs:
           {
             echo 'files<<EOF'
             echo "tsqx-compiler-${RELEASE_TAG}.vsix"
-            if [ -f scripts/package-dsh.mjs ]; then
+            if [ -f scripts/package-dsh.mjs ] && [ "$VSIX_ONLY" != true ]; then
               echo 'dist/dsh-tsqx-compiler-*.tgz'
             fi
             echo 'EOF'
@@ -97,11 +101,18 @@ jobs:
           fail_on_unmatched_files: true
 
       - name: Publish to VS Code Marketplace
-        if: ${{ env.VSCE_PAT != '' && (github.event_name == 'push' || inputs.publishMarketplace == true) }}
-        run: npx vsce publish --packagePath "tsqx-compiler-${RELEASE_TAG}.vsix"
+        if: github.event_name == 'push' || inputs.publishMarketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          if [ -z "$VSCE_PAT" ]; then
+            echo "::error::Marketplace publishing requires VSCE_PAT"
+            exit 1
+          fi
+          npx vsce publish --packagePath "tsqx-compiler-${RELEASE_TAG}.vsix"
 
   npm:
-    if: github.event_name == 'push' || inputs.publishNpm
+    if: needs.publish.outputs.npm_ready == 'true'
     needs: publish
     runs-on: ubuntu-latest
     environment: npm

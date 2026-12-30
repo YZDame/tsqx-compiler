@@ -212,3 +212,9 @@ npx vsce package
 05 Catppuccin Latte (`latte`) / 06 Paul Tol Muted (`tol-muted`) / 07 Okabe–Ito (`okabe-ito`) / S3 MATLAB Legacy ColorOrder (`matlab`) / ColorMath (`colormath`)
 
 Auto leaves plain diagrams unthemed. Pin older sources by relative path with `{"fileThemes":{"figures/old.tsqx":"classic"}}` in a workspace ancestor `.tsqxrc.json`. Update pins when moving files. Legacy IDs and evan remain available. Use claim for an unproved relation, aux for construction. Native color names remain available.
+
+## TSQX 2.0 compatibility
+
+Set `"tsqx.extraTsqxArgs": ["-p", "--v2"]` for the built-in TypeScript backend or the matching tsqx-book fork. This selects the v2 grammar in both SVG previews, preserves numeric token spans and uses native geometry. Without this option the built-in backend retains v1. Stock upstream v2 (Python 3.11+) already defaults to v2 and does not accept the fork flag. Use the built-in backend for matching v2 live previews.
+
+Use `f A -B` for two arguments and `f A - B` for subtraction. Review raw Asymptote helpers manually. Instant rendering supports projection, reflection and intersection indices 0/1 for supported paths. Arbitrary arrays, loops and general Asymptote require the external renderer. Curved path approximations and intersection ordering can differ from Asymptote. Theme selection is unchanged.

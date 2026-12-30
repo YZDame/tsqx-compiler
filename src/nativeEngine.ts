@@ -748,7 +748,7 @@ function lexAsyExpr(input: string): LexToken[] {
       i += 1;
       continue;
     }
-    if ('(),;'.includes(ch)) {
+    if ('(),;[]'.includes(ch)) {
       tokens.push({ kind: 'punct', text: ch });
       i += 1;
       continue;
@@ -1020,6 +1020,13 @@ class EvalContext {
         const deg = this.asReal(args[0]);
         const center = args[1] ? this.asPair(args[1]) : pt(0, 0);
         return { kind: 'transform', m: rotateTransform(deg, center) };
+      }
+      case 'projection': {
+        // Orthogonal projection is the average of identity and reflection.
+        const m = reflectTransform(this.asPair(args[0]), this.asPair(args[1]));
+        return { kind: 'transform', m: {
+          a: (1 + m.a) / 2, b: m.b / 2, c: m.c / 2, d: (1 + m.d) / 2, tx: m.tx / 2, ty: m.ty / 2,
+        } };
       }
       case 'reflect': {
         return { kind: 'transform', m: reflectTransform(this.asPair(args[0]), this.asPair(args[1])) };
@@ -1487,6 +1494,15 @@ class ExprParser {
       this.next();
       if (this.peek().text === '(') {
         const args = this.parseArgList();
+        if (tok.text === 'plain.intersectionpoints') {
+          this.expect('[');
+          const index = this.next().text;
+          this.expect(']');
+          if (index !== '0' && index !== '1') {
+            throw new UnsupportedConstructError('Expected intersection index 0 or 1');
+          }
+          return this.ctx.callFunction(index === '0' ? 'IP' : 'OP', args, this.sourceLine);
+        }
         return this.ctx.callFunction(tok.text, args, this.sourceLine);
       }
       return this.ctx.resolveIdentifier(tok.text);
@@ -1699,6 +1715,7 @@ export function evaluateTsqxNative(
       preamble: false,
       terse: true,
       softLabel: parsedArgs.softLabel,
+      v2: parsedArgs.v2,
     });
   } catch (error) {
     if (error instanceof TranspileSyntaxError) {

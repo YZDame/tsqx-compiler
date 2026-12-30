@@ -576,7 +576,7 @@ function splitStatements(code: string): string[] {
 
 export function renderInstantPreview(
   source: string,
-  options: { theme?: TsqxThemePreset; softLabel?: boolean } = {}
+  options: { theme?: TsqxThemePreset; softLabel?: boolean; v2?: boolean } = {}
 ): InstantPreviewResult {
   const started = performance.now();
   const theme: TsqxThemePreset = options.theme ?? (usesLdgeoFeatures(source) ? DEFAULT_SEMANTIC_THEME : 'none');
@@ -585,6 +585,7 @@ export function renderInstantPreview(
   try {
     asyBody = transpileTsqx(source, {
       preamble: false,
+      v2: options.v2,
       softLabel: options.softLabel ?? false,
       terse: true,
     });
@@ -692,7 +693,7 @@ export function renderInstantPreview(
       }
       if (tok.kind === 'id') {
         consume();
-        const name = tok.v;
+        let name = tok.v;
         // Handle `plain.N` namespace prefix emitted by tsqx
         if (name === 'plain' && peek()?.kind === 'op' && peek()?.v === '.') {
           consume();
@@ -700,7 +701,10 @@ export function renderInstantPreview(
           if (member?.kind !== 'id') {
             throw new UnsupportedConstructError('Invalid plain.<dir>');
           }
-          return compass[member.v] ?? pair(0, 1);
+          if (member.v !== 'intersectionpoints') {
+            return compass[member.v] ?? pair(0, 1);
+          }
+          name = 'plain.intersectionpoints';
         }
         if (name === 'path' && peek()?.kind !== 'op') {
           return '__TYPE_PATH__';
@@ -722,6 +726,15 @@ export function renderInstantPreview(
             throw new UnsupportedConstructError(`Unclosed call ${name}()`);
           }
           consume();
+          if (name === 'plain.intersectionpoints') {
+            const left = consume();
+            const idx = consume();
+            const right = consume();
+            if (left?.v !== '[' || right?.v !== ']' || (idx?.v !== 0 && idx?.v !== 1)) {
+              throw new UnsupportedConstructError('Expected intersection index 0 or 1');
+            }
+            name = idx.v === 0 ? 'IP' : 'OP';
+          }
           return callBuiltin(name, args);
         }
         // Member access `.x` or `.y`
@@ -945,6 +958,15 @@ export function renderInstantPreview(
             return scaleP(0.5, addP(args[0].points[0], args[0].points[args[0].points.length - 1]));
           }
           return scaleP(0.5, addP(asPair(0), asPair(1)));
+        }
+        case 'projection':
+        case 'reflect': {
+          const a = asPair(0);
+          const b = asPair(1);
+          return { kind: 'transform', fn: p => {
+            const h = footPt(p, a, b);
+            return fn === 'projection' ? h : subP(scaleP(2, h), p);
+          } };
         }
         case 'foot': return footPt(asPair(0), asPair(1), asPair(2));
         case 'extension': return extensionPt(asPair(0), asPair(1), asPair(2), asPair(3));

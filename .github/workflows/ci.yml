@@ -128,6 +128,12 @@ jobs:
           TSQX_REFERENCE_PYTHON: python
         run: node --test out/unit/transpiler.test.js
 
+      - name: Compare v2 geometry against upstream Python
+        if: matrix.toolchain == 'upstream main'
+        env:
+          TSQX_V2_REFERENCE_PYTHON: python
+        run: node --test out/unit/v2.test.js
+
       - name: Compile built-in templates and compatibility snippets (Python)
         run: npm run smoke:templates
 
@@ -135,4 +141,11 @@ jobs:
         if: matrix.toolchain == 'PyPI'
         env:
           TSQX_TRANSPILER_BACKEND: typescript
+        run: npm run smoke:templates
+
+      - name: Compile built-in templates and compatibility snippets (TypeScript v2)
+        if: matrix.toolchain == 'PyPI'
+        env:
+          TSQX_TRANSPILER_BACKEND: typescript
+          TSQX_V2: '1'
         run: npm run smoke:templates

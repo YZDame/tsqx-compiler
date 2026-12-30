@@ -34,7 +34,7 @@ try {
 			tsqxPath,
 			transpilerBackend: process.env.TSQX_TRANSPILER_BACKEND === 'typescript' ? 'typescript' : 'python',
 			asyPath,
-			extraArgs: ['-p'],
+			extraArgs: process.env.TSQX_V2 === '1' ? ['-p', '--v2'] : ['-p'],
 		});
 		if (!result.success) {
 			throw new Error(`${template.label}: ${result.errors.join('; ')}`);

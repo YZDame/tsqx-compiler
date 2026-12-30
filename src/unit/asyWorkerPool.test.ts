@@ -23,6 +23,12 @@ test('extractWarmJobSpec accepts standard TSQX preamble and rejects custom top-l
   assert.match(spec.body, /pair A = dir\(110\);/);
   assert.ok(spec.bodyStartLine > 10);
 
+  const v2 = transpileTsqx('H = foot A B C', { preamble: true, v2: true });
+  const v2Spec = extractWarmJobSpec(v2);
+  assert.equal(v2Spec?.bodyStartLine, 7);
+  assert.ok(v2Spec?.body.startsWith('pair H = projection(B, C)*A;'));
+  assert.equal(extractWarmJobSpec(v2.replace('amsmath', 'custom')), undefined);
+
   const customImport = transpileTsqx('!import graph;\n~triangle A B C\n', { preamble: true });
   assert.equal(extractWarmJobSpec(customImport), undefined);
 
@@ -40,7 +46,7 @@ test('WarmAsyWorker compiles consecutive themed and unthemed figures and recover
   try {
     for (let i = 0; i < 3; i += 1) {
       const tpl = FIGURE_TEMPLATES[i === 2 ? 4 : i];
-      const asySource = transpileTsqx(tpl.content, { preamble: true });
+      const asySource = transpileTsqx(tpl.content, { preamble: true, v2: i === 1 });
       const asyPath = path.join(dir, `fig_${i}.asy`);
       const pdfPath = path.join(dir, `fig_${i}.pdf`);
       await fs.promises.writeFile(asyPath, asySource, 'utf8');

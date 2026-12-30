@@ -339,7 +339,8 @@ export function activate(context: vscode.ExtensionContext) {
 		const existing = (diagnosticCollection.get(doc.uri) ?? []).filter(
 			d => d.source !== 'TSQX Compiler (lint)'
 		);
-		diagnosticCollection.set(doc.uri, [...createSourceLintDiagnostics(doc.getText()), ...existing]);
+		diagnosticCollection.set(doc.uri, [...createSourceLintDiagnostics(doc.getText(),
+			normalizeExtraArgs(getConfig(doc.uri).get<unknown>('extraTsqxArgs', ['-p'])).includes('--v2')), ...existing]);
 	};
 	const scheduleSourceLint = (doc: vscode.TextDocument) => {
 		if (!isTsqxFile(doc)) { return; }
@@ -571,7 +572,7 @@ async function performCompile(
 			return { ...result, isPreviewCurrent };
 		}
 
-		const diagnosticEntries = createDiagnosticEntries(filePath, result, sourceText);
+		const diagnosticEntries = createDiagnosticEntries(filePath, result, sourceText, extraArgs.includes('--v2'));
 		for (const [targetPath, diagnostics] of diagnosticEntries) {
 			diagnosticCollection.set(vscode.Uri.file(targetPath), diagnostics);
 		}
@@ -1469,7 +1470,7 @@ function computeInstantPreview(filePath: string, source: string, renderSvg = tru
 	const theme = resolveEffectiveTheme(themeSetting, source, filePath, workspaceRoot, true);
 	const args = normalizeExtraArgs(config.get<unknown>('extraTsqxArgs', ['-p']));
 	if (!config.get<boolean>('livePreviewOnType', true)) {
-		return renderInstantPreview(source, { theme, softLabel: Boolean(parseTranspilerArgs(args).softLabel) });
+		return renderInstantPreview(source, { theme, ...parseTranspilerArgs(args) });
 	}
 
 	const startedAt = performance.now();

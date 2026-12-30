@@ -212,3 +212,9 @@ npx vsce package
 05 Catppuccin Latte (`latte`) / 06 Paul Tol Muted (`tol-muted`) / 07 Okabe–Ito (`okabe-ito`) / S3 MATLAB Legacy ColorOrder (`matlab`) / ColorMath (`colormath`)
 
 普通图自动使用 none。工作区内的 `.tsqxrc.json` 可写入 `{"fileThemes":{"figures/old.tsqx":"classic"}}` 固定旧图，移动文件时同步更新相对路径。保留历史 ID、evan 和原生命名色。待证关系用 claim，辅助构造用 aux。
+
+## TSQX 2.0 兼容模式
+
+内置 TypeScript 后端或配套 tsqx-book 可设置 `"tsqx.extraTsqxArgs": ["-p", "--v2"]`，同时启用两种 SVG 预览的 v2 语法。默认保留 v1。上游原版 v2（Python 3.11+）无需且不接受此参数，使用内置后端可让 v2 预览与编译一致。
+
+`f A -B` 传两个参数，`f A - B` 表示相减。原始 Asymptote 行中的旧函数需人工检查。即时预览支持投影、反射和已支持路径的交点索引 0/1，任意数组、循环等需外部渲染。曲线近似及交点顺序可能与 Asymptote 有差异。配色策略不变。

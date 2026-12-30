@@ -136,3 +136,10 @@ jobs:
         env:
           TSQX_TRANSPILER_BACKEND: typescript
         run: npm run smoke:templates
+
+      - name: Compile built-in templates and compatibility snippets (TypeScript v2)
+        if: matrix.toolchain == 'PyPI'
+        env:
+          TSQX_TRANSPILER_BACKEND: typescript
+          TSQX_V2: '1'
+        run: npm run smoke:templates

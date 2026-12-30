@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { evaluateTsqxNative, renderNativeSvg } from '../nativeEngine';
+import { renderInstantPreview } from '../livePreviewEngine';
+import { transpileTsqxWithSourceMap, parseTranspilerArgs, TranspileSyntaxError } from '../transpiler';
+
+const source = 'A = (2,3)\nB = (0,0)\nC = (4,0)\nH = foot A B C\nA--H / dashed\n';
+const options = parseTranspilerArgs(['-pt', '--v2']);
+
+test('v2 maps literals, definitions and labels to original lines', () => {
+  const { asy, lineMap, literalSpans } = transpileTsqxWithSourceMap(source, options);
+  assert.deepEqual(literalSpans[0], { line: 1, start: 5, end: 6, text: '2' });
+  assert.match(asy, /pair H = projection\(B, C\)\*A;/);
+  assert.doesNotMatch(asy, /pair foot/);
+  const lines = asy.split('\n');
+  for (const prefix of ['pair H', 'dot("$H$"']) {
+    assert.equal(lineMap.get(lines.findIndex(l => l.startsWith(prefix)) + 1), 4);
+  }
+  const code = 'P = f A -B\nQ = f A - B\n  !draw(A--B);\nT = second O A B';
+  const result = transpileTsqxWithSourceMap(code, options);
+  assert.ok(result.asy.includes('pair P = f(A, -B);\npair Q = f(A-B);\ndraw(A--B);\npair T = -A+2*(projection(A, B)*O);'));
+  assert.throws(() => transpileTsqxWithSourceMap('\nH = foot A B', options),
+    (e: unknown) => e instanceof TranspileSyntaxError && e.line === 2);
+});
+
+for (const v2 of [false, true]) {
+  test('both SVG engines recompute feet and indexed intersections, v2=' + v2, () => {
+    for (const x of [2, 3]) {
+      const input = source.replace('(2,3)', '(' + x + ',3)') +
+        'X = IP (CR B 3) (CR C 3)\nY = OP (CR B 3) (CR C 3)';
+      const live = renderInstantPreview(input, { v2 });
+      assert.ok(live.supported, live.reason);
+      assert.match(live.svg!, /<svg/);
+      const native = evaluateTsqxNative(input, { theme: 'none', extraArgs: v2 ? ['--v2'] : [] });
+      assert.ok(native.scene, native.reason);
+      assert.match(renderNativeSvg(native.scene).svg, /data-tsqx-line="5"/);
+      for (const points of [live.points, native.scene.points]) {
+        assert.deepEqual(points.H, { x, y: 0 });
+        assert.ok(Math.abs(points.X.y - Math.sqrt(5)) < 1e-9);
+        assert.ok(Math.abs(points.Y.y + Math.sqrt(5)) < 1e-9);
+      }
+    }
+  });
+}

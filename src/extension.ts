@@ -1469,7 +1469,7 @@ function computeInstantPreview(filePath: string, source: string, renderSvg = tru
 	const theme = resolveEffectiveTheme(themeSetting, source, filePath, workspaceRoot, true);
 	const args = normalizeExtraArgs(config.get<unknown>('extraTsqxArgs', ['-p']));
 	if (!config.get<boolean>('livePreviewOnType', true)) {
-		return renderInstantPreview(source, { theme, softLabel: Boolean(parseTranspilerArgs(args).softLabel) });
+		return renderInstantPreview(source, { theme, ...parseTranspilerArgs(args) });
 	}
 
 	const startedAt = performance.now();

@@ -4,6 +4,17 @@ All notable changes to the TSQX Compiler extension will be documented in this fi
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-30
+
+### Added
+- Preview geometry as SVG while editing, inspect invariant failures and zoom around the viewport.
+- Opt in to TSQX v2 geometry with `"tsqx.extraTsqxArgs": ["-p", "--v2"]`. The built-in transpiler still defaults to v1.
+- Select semantic palettes across SVG and PDF. New semantic figures use Okabe–Ito with thinner auxiliary circles and clearer angle and tick marks. Pin older artwork to `okabe-ito-v1` before rebuilding to preserve the original pens.
+
+### Changed
+- Compile with the built-in TypeScript transpiler by default. Python remains optional. Standard PDF output still requires Asymptote and LaTeX.
+- Cancel superseded builds, compile workspace files in parallel and reuse cached output. The optional fast PDF engine handles supported geometry in process.
+
 ## [0.6.1] - 2026-12-04
 
 ### Changed

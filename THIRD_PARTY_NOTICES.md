@@ -1,6 +1,6 @@
 # Third-party notices
 
-TSQX TypeScript transpiler and regression fixture are adapted from [vEnhance/tsqx v1.0.0](https://github.com/vEnhance/tsqx/tree/b34be5cadecf9a63b2bda35efdaf2ca6c16ffcca). The opt-in v2 parser is adapted from [v2.0.0](https://github.com/vEnhance/tsqx/tree/v2.0.0).
+TSQX TypeScript transpiler and geometry expressions are adapted from [vEnhance/tsqx v2.0.0](https://github.com/vEnhance/tsqx/tree/v2.0.0) (`a921b375df786ce63fed2ca9aa02166b029cdd0e`).
 
 MIT License
 

@@ -1727,7 +1727,6 @@ export function evaluateTsqxNative(
       preamble: false,
       terse: true,
       softLabel: parsedArgs.softLabel,
-      v2: parsedArgs.v2,
     });
   } catch (error) {
     if (error instanceof TranspileSyntaxError) {

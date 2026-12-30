@@ -576,7 +576,7 @@ function splitStatements(code: string): string[] {
 
 export function renderInstantPreview(
   source: string,
-  options: { theme?: TsqxThemePreset; softLabel?: boolean; v2?: boolean } = {}
+  options: { theme?: TsqxThemePreset; softLabel?: boolean } = {}
 ): InstantPreviewResult {
   const started = performance.now();
   const theme: TsqxThemePreset = options.theme ?? (usesLdgeoFeatures(source) ? DEFAULT_SEMANTIC_THEME : 'none');
@@ -585,7 +585,6 @@ export function renderInstantPreview(
   try {
     asyBody = transpileTsqx(source, {
       preamble: false,
-      v2: options.v2,
       softLabel: options.softLabel ?? false,
       terse: true,
     });

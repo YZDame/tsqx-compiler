@@ -216,7 +216,7 @@ test('instant preview latency stays well under 10ms budget after warmup', () => 
 });
 
 test('sibling tsqx-book Olympiad figures render cleanly (when workspace present)', async () => {
-  const figDir = path.resolve(__dirname, '../../../tsqx-book/examples/figures');
+  const figDir = path.resolve(__dirname, '../../../tsqx-book/book/examples/figures');
   if (!fs.existsSync(figDir)) {
     return;
   }

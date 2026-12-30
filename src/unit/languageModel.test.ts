@@ -41,7 +41,7 @@ test('finds the nearest preceding redefinition', () => {
   assert.equal(findDefinition(definitions, 'P', 3)?.line, 2);
 });
 
-test('lintTsqxSource flags all four common TSQX parser traps', () => {
+test('lintTsqxSource flags missing pen separator in v2 mode', () => {
   const warnings = lintTsqxSource([
     '~triangle A B C',
     'A--B / gray(0.5)',
@@ -50,13 +50,10 @@ test('lintTsqxSource flags all four common TSQX parser traps', () => {
     '(foot A B C)--(foot B C A)',
     'A--B / aux',
     '!draw(A--B, gray(0.5));',
-  ].join('\n'), false);
+  ].join('\n'));
 
-  assert.deepEqual(warnings.map(w => w.line), [1, 2, 3, 4]);
-  assert.match(warnings[0].message, /parentheses after '\/'/i);
-  assert.match(warnings[1].message, /Missing '\/'/);
-  assert.match(warnings[2].message, /Spaced minus/);
-  assert.match(warnings[3].message, /parenthesized expressions/i);
+  assert.deepEqual(warnings.map(w => w.line), [2]);
+  assert.match(warnings[0].message, /Missing '\/'/);
 });
 
 test('all figure templates expose point definitions', () => {

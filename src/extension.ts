@@ -14,12 +14,11 @@ import {
 	normalizeExtraArgs,
 	PdfEngineSetting,
 	shouldUseTypescriptTranspiler,
-	resolvePythonArgs,
 	TranspilerBackendSetting,
 	transpileTsqxFile,
 	runWithConcurrency,
 } from './compiler';
-import { parseTranspilerArgs, transpileTsqx, usesV2 } from './transpiler';
+import { parseTranspilerArgs, transpileTsqx } from './transpiler';
 import { createDiagnosticEntries, createSourceLintDiagnostics } from './diagnostics';
 import { CompileCoordinator } from './compileCoordinator';
 import { resolveOutputDirectory } from './outputDirectory';
@@ -41,6 +40,8 @@ import {
 	normalizeThemeSetting,
 	readLdgeoCached,
 	resolveEffectiveTheme,
+	resolvePythonPath,
+	resolveThemeScriptPath,
 	TsqxThemeSetting,
 } from './themes';
 
@@ -251,6 +252,8 @@ export function activate(context: vscode.ExtensionContext) {
 					theme: normalizeThemeSetting(config.get<string>('theme', 'auto')),
 					scale: normalizeScaleSetting(config.get<string>('scale', 'default')),
 					ldgeoPath: config.get<string>('customLdgeoPath', '').trim() || DEFAULT_LDGEO_PATH,
+					themeScriptPath: config.get<string>('themeScriptPath', '').trim() || undefined,
+					pythonPath: config.get<string>('pythonPath', '').trim() || undefined,
 					workspaceRoot: vscode.workspace.getWorkspaceFolder(fileUri)?.uri.fsPath,
 					useThemeCache: true,
 				});
@@ -340,8 +343,7 @@ export function activate(context: vscode.ExtensionContext) {
 		const existing = (diagnosticCollection.get(doc.uri) ?? []).filter(
 			d => d.source !== 'TSQX Compiler (lint)'
 		);
-		diagnosticCollection.set(doc.uri, [...createSourceLintDiagnostics(doc.getText(),
-			usesV2(normalizeExtraArgs(getConfig(doc.uri).get<unknown>('extraTsqxArgs', ['-p'])))), ...existing]);
+		diagnosticCollection.set(doc.uri, [...createSourceLintDiagnostics(doc.getText()), ...existing]);
 	};
 	const scheduleSourceLint = (doc: vscode.TextDocument) => {
 		if (!isTsqxFile(doc)) { return; }
@@ -559,6 +561,8 @@ async function performCompile(
 			theme,
 			scale,
 			ldgeoPath,
+			themeScriptPath: config.get<string>('themeScriptPath', '').trim() || undefined,
+			pythonPath: config.get<string>('pythonPath', '').trim() || undefined,
 			workspaceRoot,
 			useThemeCache: true,
 			artifactCache,
@@ -574,7 +578,7 @@ async function performCompile(
 			return { ...result, isPreviewCurrent };
 		}
 
-		const diagnosticEntries = createDiagnosticEntries(filePath, result, sourceText, usesV2(extraArgs));
+		const diagnosticEntries = createDiagnosticEntries(filePath, result, sourceText);
 		for (const [targetPath, diagnostics] of diagnosticEntries) {
 			diagnosticCollection.set(vscode.Uri.file(targetPath), diagnostics);
 		}
@@ -714,6 +718,8 @@ async function compileWorkspace(): Promise<void> {
 					theme: normalizeThemeSetting(config.get<string>('theme', 'auto')),
 					scale: normalizeScaleSetting(config.get<string>('scale', 'default')),
 					ldgeoPath: fileLdgeoPath,
+					themeScriptPath: config.get<string>('themeScriptPath', '').trim() || undefined,
+					pythonPath: config.get<string>('pythonPath', '').trim() || undefined,
 					workspaceRoot: vscode.workspace.getWorkspaceFolder(file)?.uri.fsPath,
 					useThemeCache: true,
 					signal: workspaceAbort.signal,
@@ -722,7 +728,7 @@ async function compileWorkspace(): Promise<void> {
 				if (token.isCancellationRequested) {
 					break;
 				}
-				if (!transpiled.success || !transpiled.asySource || transpiled.needsSourceDirectory) {
+				if (!transpiled.success || !transpiled.asySource || transpiled.needsSourceDirectory || transpiled.asyAlreadyThemed) {
 					fallbackFiles.push(file);
 					continue;
 				}
@@ -735,6 +741,7 @@ async function compileWorkspace(): Promise<void> {
 					theme: transpiled.theme,
 					ldgeoHash,
 					standalone: false,
+					themeScriptHash: transpiled.themeScriptHash,
 				});
 
 				if (await artifactCache.materializePdf(cacheKey, pdfPath)) {
@@ -963,18 +970,8 @@ async function maybeOfferSetup(
 		return;
 	}
 	if (context.globalState.get('setupCompleted') || context.globalState.get('setupPromptShown')) {
-		if (!context.globalState.get('v2NoticeShown')) {
-			await context.globalState.update('v2NoticeShown', true);
-			const args = normalizeExtraArgs(getConfig(editor.document.uri).get('extraTsqxArgs', ['-p']));
-			if (!args.includes('--v1') && !args.includes('--v2')) {
-				void vscode.window.showInformationMessage(
-					'TSQX now defaults to v2. For legacy diagrams, add --v1 to tsqx.extraTsqxArgs in workspace settings before rebuilding.'
-				);
-			}
-		}
 		return;
 	}
-	await context.globalState.update('v2NoticeShown', true);
 	await context.globalState.update('setupPromptShown', true);
 	const choice = await vscode.window.showInformationMessage(
 		'Set up the TSQX compiler toolchain and output location?',
@@ -1065,6 +1062,8 @@ async function exportStandaloneAsy(uri?: vscode.Uri): Promise<void> {
 		theme,
 		scale,
 		ldgeoPath,
+		themeScriptPath: config.get<string>('themeScriptPath', '').trim() || undefined,
+		pythonPath: config.get<string>('pythonPath', '').trim() || undefined,
 		workspaceRoot,
 		standalone: true,
 		writeToDisk: false,
@@ -1094,7 +1093,11 @@ async function diagnoseToolchain(): Promise<void> {
 	const scale = normalizeScaleSetting(config.get<string>('scale', 'default'));
 	const customLdgeo = config.get<string>('customLdgeoPath', '').trim();
 	const ldgeoPath = customLdgeo || DEFAULT_LDGEO_PATH;
+	const configuredThemeScript = config.get<string>('themeScriptPath', '').trim();
+	const pythonPath = resolvePythonPath(config.get<string>('pythonPath', ''));
 	const workspaceFolders = vscode.workspace.workspaceFolders?.map(folder => folder.uri.fsPath) ?? [];
+	const activeFilePath = vscode.window.activeTextEditor?.document.uri.fsPath;
+	const resolvedThemeScript = resolveThemeScriptPath(configuredThemeScript, activeFilePath, workspaceFolders[0]);
 
 	outputChannel.clear();
 	outputChannel.appendLine('TSQX Toolchain Diagnosis');
@@ -1108,6 +1111,8 @@ async function diagnoseToolchain(): Promise<void> {
 	outputChannel.appendLine(`- extraTsqxArgs: ${JSON.stringify(extraArgs)}`);
 	outputChannel.appendLine(`- theme: ${theme}`);
 	outputChannel.appendLine(`- scale: ${scale}`);
+	outputChannel.appendLine(`- pythonPath: ${pythonPath}`);
+	outputChannel.appendLine(`- themeScriptPath: ${resolvedThemeScript ? `${resolvedThemeScript} (${fs.existsSync(resolvedThemeScript) ? 'found' : 'missing'})` : '(not configured; using bundled ldgeo.asy fallback)'}`);
 	outputChannel.appendLine(`- ldgeo.asy: ${ldgeoPath} (${fs.existsSync(ldgeoPath) ? 'found' : 'missing'})`);
 	outputChannel.appendLine(`- compilationTimeout: ${timeout}s`);
 	outputChannel.appendLine(`- autoCompileOnSave: ${autoCompileOnSave}`);
@@ -1116,19 +1121,22 @@ async function diagnoseToolchain(): Promise<void> {
 	outputChannel.appendLine(`- workspaceFolders: ${workspaceFolders.length > 0 ? workspaceFolders.join(', ') : '(none)'}`);
 	outputChannel.appendLine('');
 
-	const [tsqxCheck, asyCheck, converterCheck] = await Promise.all([
+	const checksToRun: Promise<ToolCheckResult>[] = [
 		checkTranspiler(config, tsqxPath),
 		runToolCheck('asy', asyPath, ['--version']),
 		runToolCheck('pdftocairo', pdfConverterPath, ['-v']),
-	]);
-
-	logToolCheck(tsqxCheck);
-	logToolCheck(asyCheck);
-	logToolCheck(converterCheck);
+	];
+	if (resolvedThemeScript) {
+		checksToRun.push(runToolCheck('tsqx_theme.py', pythonPath, [resolvedThemeScript, '--list-themes']));
+	}
+	const results = await Promise.all(checksToRun);
+	for (const check of results) {
+		logToolCheck(check);
+	}
 
 	outputChannel.show(true);
 
-	const failedChecks = [tsqxCheck, asyCheck, converterCheck].filter(check => !check.ok);
+	const failedChecks = results.filter(check => !check.ok);
 	if (failedChecks.length === 0) {
 		vscode.window.showInformationMessage('TSQX toolchain diagnosis passed. See "TSQX Compiler" output for details.');
 	} else {
@@ -1175,12 +1183,7 @@ async function checkTranspiler(config: vscode.WorkspaceConfiguration, tsqxPath: 
 			};
 		}
 	}
-	try {
-		await resolvePythonArgs(tsqxPath, extraArgs, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd(), 10000);
-	} catch (error) {
-		return { label: 'tsqx', command: tsqxPath, args: ['-t'], ok: false, summary: String(error), details: [] };
-	}
-	return runToolCheck('tsqx', tsqxPath, ['--help']);
+	return runToolCheck('tsqx', tsqxPath, ['--version']);
 }
 
 async function runToolCheck(label: string, command: string, args: string[]): Promise<ToolCheckResult> {
@@ -1461,7 +1464,7 @@ function updateStatusBar(state?: 'compiling' | 'success' | 'error'): void {
 		default:
 			statusBarItem.text = autoCompile ? '$(eye) TSQX Auto' : '$(eye-closed) TSQX';
 			try {
-				statusBarItem.text += usesV2(normalizeExtraArgs(config.get('extraTsqxArgs', ['-p']))) ? ' v2' : ' v1';
+				normalizeExtraArgs(config.get('extraTsqxArgs', ['-p']));
 			} catch {
 				statusBarItem.text += ' (invalid arguments)';
 			}

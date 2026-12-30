@@ -21,6 +21,8 @@ try {
 		extraArgs: ['-p'],
 		theme: process.env.TSQX_THEME || 'auto',
 		scale: process.env.TSQX_SCALE || 'default',
+		themeScriptPath: process.env.TSQX_THEME_SCRIPT || undefined,
+		pythonPath: process.env.TSQX_PYTHON || undefined,
 		standalone: process.env.TSQX_STANDALONE === '1',
 	});
 	console.log(JSON.stringify(result, null, 2));

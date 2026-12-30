@@ -44,7 +44,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
 
 ## TSQX Ecosystem
 
-- **Chinese handbook and examples:** [tsqx-book](https://github.com/YZDame/tsqx-book) ([syntax reference](https://github.com/YZDame/tsqx-book/blob/main/docs/syntax-reference.md))
+- **Chinese handbook and examples:** [tsqx-book](https://github.com/YZDame/tsqx-book) ([syntax reference](https://github.com/YZDame/tsqx-book/blob/main/book/docs/syntax-reference.md))
 - **AI-assisted figure generation:** [tsqx-gen-skill](https://github.com/YZDame/tsqx-gen-skill)
 - **Language implementation:** [vEnhance/tsqx](https://github.com/vEnhance/tsqx) (upstream)
 
@@ -102,14 +102,16 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
   "tsqx.extraTsqxArgs": ["-p"],        // extra CLI args; each argument is a separate array item
   "tsqx.theme": "auto",                // semantic theme: auto / latte / tol-muted / okabe-ito / okabe-ito-v1 / matlab / colormath / classic / print / flexoki / slides / evan / none
   "tsqx.scale": "default",             // physical width preset: default / compact (5.5cm) / standard (7.5cm) / wide (11.5cm)
-  "tsqx.customLdgeoPath": "",           // optional path to a custom ldgeo.asy (empty uses bundled library)
+  "tsqx.themeScriptPath": "",          // optional path to book/scripts/tsqx_theme.py (empty checks TSQX_THEME_SCRIPT and workspace ancestors)
+  "tsqx.pythonPath": "",               // optional Python interpreter for tsqx_theme.py (empty checks TSQX_PYTHON, then python3/python)
+  "tsqx.customLdgeoPath": "",           // optional path to a custom ldgeo.asy (forwarded via --ldgeo when tsqx_theme.py is active)
   "tsqx.instantLivePreview": true      // Enable instant previews while editing; the saved revision upgrades to the compiled SVG
 }
 ```
 
-For example, use `["-p", "-s", "200"]` to pass a size. Legacy string values remain supported. Commands are executed directly without a shell.
+For example, use `["-p", "-s", "7.5cm"]` to pass a size. Legacy string values remain supported. Commands are executed directly without a shell.
 
-The built-in TypeScript transpiler is the default. In `auto` mode, the extension uses the built-in in-process TSQX TypeScript transpiler for standard arguments (`-p`/`--pre`, `-b`/`--soft-label`, `-t`/`--terse`, `-s`/`--size`, including compact forms like `-pts5cm`) with zero Python startup overhead, and falls back automatically to the Python CLI whenever custom arguments are passed. See [third-party notices](THIRD_PARTY_NOTICES.md) for attribution.
+The built-in TypeScript transpiler is the default. In `auto` mode, the extension uses the built-in in-process TSQX TypeScript transpiler for standard arguments (`-p`/`--pre`, `-b`/`--soft-label`, `-t`/`--terse`, `-s`/`--size`, including compact forms like `-pts5cm`) with zero Python startup overhead, and falls back automatically to the upstream Python CLI whenever custom arguments are passed. See [third-party notices](THIRD_PARTY_NOTICES.md) for attribution.
 
 With `"tsqx.theme": "auto"`, the extension first checks ancestor `.tsqxrc.json` (`theme`) and `project.yaml` (`tsqx_theme`) files; otherwise it activates `okabe-ito` automatically whenever semantic tokens (`given`, `aux`, `key`, `fill1`, ...) or `ldgeo.asy` helpers (`otherPt`, `check_perp`, ...) appear in the `.tsqx` source (keeping `.tsqx` files zero-boilerplate).
 
@@ -117,19 +119,19 @@ Relative output directories are resolved from the workspace root. The source fol
 
 ## Diagram Themes
 
-In the default `okabe-ito` palette, use `circ2` for auxiliary circles (solid #009E73, 0.52 pt), `circ` or `incirc` for known circles (solid, 0.70 pt), and `mark` for right angles, arcs and ticks (#555555, 0.55 pt). Before rebuilding older Okabe–Ito diagrams, pin their paths to `okabe-ito-v1` in `.tsqxrc.json` via `fileThemes` to retain 0.70 pt auxiliary circles and 0.50 pt #808080 marks. Unpinned `okabe-ito` uses the new pens.
+In the default `okabe-ito` palette, use `circ2` for auxiliary circles (solid #009E73, 0.52 pt), `circ` or `incirc` for known circles (solid, 0.70 pt), and `mark` for right angles, arcs and ticks (#555555, 0.55 pt). To keep earlier Okabe–Ito stroke weights and mark gray, pin those paths to `okabe-ito-v1` in `.tsqxrc.json` via `fileThemes`.
 
-Available palettes include Catppuccin Latte (`latte`), Paul Tol Muted (`tol-muted`), Okabe–Ito (`okabe-ito`), MATLAB Legacy ColorOrder (`matlab`), and ColorMath (`colormath`).
+Available primary palettes include Okabe–Ito (`okabe-ito`, default), Catppuccin Latte (`latte`), Paul Tol Muted (`tol-muted`), MATLAB Legacy ColorOrder (`matlab`), and ColorMath (`colormath`), alongside compatibility presets (`okabe-ito-v1`, `classic`, `print`, `flexoki`, `slides`, `evan`) and `none`.
 
-Auto leaves plain diagrams unthemed. Pin older sources by relative path with `{"fileThemes":{"figures/old.tsqx":"classic"}}` in a workspace ancestor `.tsqxrc.json`. Update pins when moving files. Legacy IDs and evan remain available. Use claim for an unproved relation, aux for construction. Native color names remain available.
+When a theme is active and `book/scripts/tsqx_theme.py` is configured via `tsqx.themeScriptPath` (supporting `${workspaceFolder}` and `${fileDirname}`), `TSQX_THEME_SCRIPT`, or workspace ancestor auto-discovery, the extension pipes raw `.asy` through `tsqx_theme.py --from-asy --theme <theme>` and runs `asy` without `-autoimport ldgeo` (avoiding duplicate definitions). When `theme` resolves to `none`, `tsqx_theme.py` is bypassed completely. Standalone Marketplace users without a `tsqx-book` checkout fall back gracefully to the bundled `assets/ldgeo.asy`.
 
-## TSQX version and migration
+Auto leaves plain diagrams unthemed. Pin individual sources by relative path with `{"fileThemes":{"figures/fig1.tsqx":"classic"}}` in a workspace ancestor `.tsqxrc.json`. Update pins when moving files. Use `claim` for an unproved relation, `aux` for construction. Native color names remain available.
 
-TSQX v2 is the default. Existing `--v2` settings still work. Before rebuilding a legacy project, set `"tsqx.extraTsqxArgs": ["-p", "--v1"]` in its workspace `.vscode/settings.json`, retaining any size or other arguments. This selects the grammar for previews, diagnostics, export and compilation. Recompile after switching. Theme pins are independent of grammar.
+## Upstream TSQX v2.0.0 Alignment
 
-The Python backend probes the CLI grammar. Stock upstream v2 needs no version flag. The dual-mode tsqx-book CLI receives `--v2` in v2 mode. A v1-only CLI requires explicit `--v1`. Use the built-in TypeScript backend if the CLI cannot provide the requested grammar.
+The extension targets upstream [vEnhance/tsqx](https://github.com/vEnhance/tsqx) `v2.0.0` (`tsqx -p`). Use standard upstream flags (`-p`, `-s`, `-b`, `-t`); legacy version-switching flags are no longer accepted. The built-in TypeScript transpiler matches upstream `v2.0.0` expression and arithmetic rules directly.
 
-Use `f A -B` for two arguments and `f A - B` for subtraction. Review raw Asymptote helpers manually. Instant rendering supports projection, reflection and intersection indices 0/1 for supported paths. Arbitrary arrays, loops and general Asymptote require the external renderer. Curved path approximations and intersection ordering can differ from Asymptote.
+Use `f A -B` for two arguments and `f A - B` for subtraction. Instant rendering supports projection, reflection and intersection indices 0/1 for supported paths. Arbitrary arrays, loops and general Asymptote require the external renderer. Curved path approximations and intersection ordering can differ from Asymptote.
 
 ## First-Use Setup
 
@@ -137,15 +139,15 @@ When the first TSQX editor opens, the extension offers to run setup. It checks t
 
 ## Language Assistance
 
-Builtin function completion and hover help include links to the [TSQX syntax reference](https://github.com/YZDame/tsqx-book/blob/main/docs/syntax-reference.md) and [theme guide](https://github.com/YZDame/tsqx-book/blob/main/docs/theme-guide.md).
+Builtin function completion and hover help include links to the [TSQX syntax reference](https://github.com/YZDame/tsqx-book/blob/main/book/docs/syntax-reference.md) and [theme guide](https://github.com/YZDame/tsqx-book/blob/main/book/docs/theme-guide.md).
 
-Completion includes documented TSQX and `ldgeo.asy` geometry functions, points already defined in the current document, semantic theme tokens (`given`, `aux`, `key`, `circ`, `fill1`, ...), colors, and pen styles. Hover shows function signatures, semantic role descriptions, or the nearest preceding point definition. The editor also reports live lint warnings for common TSQX parser traps (missing `/` before stroke styles, parenthesized pen calls after `/`, spaced infix minus, and parenthesized expressions joined directly with `--`), and evaluates `ldgeo.asy` geometric invariant assertions (`check_perp`, `check_parallel`, `check_collinear`, `check_cyclic`, `check_on_circle`, `check_equal_dist`) live as you type.
+Completion includes documented TSQX and `ldgeo.asy` geometry functions, points already defined in the current document, semantic theme tokens (`given`, `aux`, `key`, `circ`, `fill1`, ...), colors, and pen styles. Hover shows function signatures, semantic role descriptions, or the nearest preceding point definition. The editor also reports live lint warnings when a pen separator `/` is missing before stroke styles, and evaluates `ldgeo.asy` geometric invariant assertions (`check_perp`, `check_parallel`, `check_collinear`, `check_cyclic`, `check_on_circle`, `check_equal_dist`) live as you type.
 
-The `tsqx-line` and `tsqx-path-intersections` snippets work with upstream TSQX 1.0.0 and the newer Python compiler. If an older diagram uses `Line A B` and the Python compiler reports it missing, use `line A B` for drawing. For a finite path to use with `IP` or `OP`, insert `tsqx-line` and use the resulting endpoint path.
+The `tsqx-line` and `tsqx-path-intersections` snippets work directly with upstream TSQX `v2.0.0`. For a finite path to use with `IP` or `OP`, insert `tsqx-line` and use the resulting endpoint path.
 
 ## Diagnostics and Failed Previews
 
-When Asymptote reports an error, the built-in transpiler maps generated `.asy` lines back to exact `.tsqx` source lines in the Problems panel while preserving navigable links to the exact generated `.asy` location. When using the Python CLI backend, the summary is placed at the start of `.tsqx` with a link to the generated `.asy` line.
+When Asymptote reports an error, the built-in transpiler maps generated `.asy` lines (including shifted lines when `tsqx_theme.py` inlines `ldgeo.asy`) back to exact `.tsqx` source lines in the Problems panel while preserving navigable links to the generated `.asy` location. Upstream Python CLI syntax errors (`tsqx: line N: ...`) also map directly to the offending `.tsqx` line.
 
 If compilation fails while a live preview is open, the extension keeps the last successful drawing visible and displays a warning that it is **not the latest source output**. A successful recompilation refreshes the drawing and clears the warning.
 
@@ -175,16 +177,17 @@ npm run smoke:export -- /path/to/file.pdf
 Example:
 
 ```bash
-npm run smoke:compile -- /Users/leyudame/Documents/tsqx/examples/figures/fig1.tsqx
+npm run smoke:compile -- /path/to/tsqx-book/book/examples/figures/fig1.tsqx
 ```
 
 Release workflow details are documented in [docs/RELEASE.md](./docs/RELEASE.md).
 
 ## How It Works
 
-1. `tsqx -p < input.tsqx > output.asy` (or the experimental built-in TypeScript transpiler) — generates Asymptote source
-2. `asy output.asy` — compiles to PDF
-3. The PDF is converted to a cached SVG for the persistent Webview preview; the formal PDF remains available separately
+1. Upstream `tsqx -p < input.tsqx > output.asy` (or the built-in TypeScript transpiler) — generates raw Asymptote source
+2. When themed and `book/scripts/tsqx_theme.py` is available, pipes `.asy` through `tsqx_theme.py --from-asy --theme <theme>` to inline `ldgeo.asy` (bypassed when `theme` is `none`)
+3. `asy output.asy` — compiles to PDF (skipping `-autoimport ldgeo` when already themed)
+4. The PDF is converted to a cached SVG for the persistent Webview preview; the formal PDF remains available separately
 
 ## Activity Bar
 

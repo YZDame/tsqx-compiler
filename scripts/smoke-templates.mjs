@@ -34,7 +34,10 @@ try {
 			tsqxPath,
 			transpilerBackend: process.env.TSQX_TRANSPILER_BACKEND === 'typescript' ? 'typescript' : 'python',
 			asyPath,
-			extraArgs: process.env.TSQX_V1 === '1' ? ['-p', '--v1'] : ['-p'],
+			extraArgs: ['-p'],
+			theme: process.env.TSQX_THEME || 'auto',
+			themeScriptPath: process.env.TSQX_THEME_SCRIPT || undefined,
+			pythonPath: process.env.TSQX_PYTHON || undefined,
 		});
 		if (!result.success) {
 			throw new Error(`${template.label}: ${result.errors.join('; ')}`);

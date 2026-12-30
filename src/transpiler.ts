@@ -1,6 +1,5 @@
-// TypeScript port of TSQX v1.0.0 (b34be5cadecf9a63b2bda35efdaf2ca6c16ffcca).
+// TypeScript port of TSQX v2.0.0 (a921b375df786ce63fed2ca9aa02166b029cdd0e).
 // Copyright (c) 2021 Evan Chen and CJ Quines. MIT; see THIRD_PARTY_NOTICES.md.
-// Keep upstream lexical quirks until a separately reviewed language change.
 import { LiteralSpan, parseV2 } from './v2Expression';
 const V2_PREAMBLE = `import geometry;
 size(%s);
@@ -8,12 +7,9 @@ usepackage("amsmath");
 usepackage("amssymb");
 settings.tex="pdflatex";
 settings.outformat="pdf";`;
-const PREAMBLE = "usepackage(\"amsmath\");\nusepackage(\"amssymb\");\nsettings.tex=\"pdflatex\";\nsettings.outformat=\"pdf\";\n// Replacement for olympiad+cse5 which is not standard\nimport geometry;\n// recalibrate fill and filldraw for conics\nvoid filldraw(picture pic = currentpicture, conic g, pen fillpen=defaultpen, pen drawpen=defaultpen)\n    { filldraw(pic, (path) g, fillpen, drawpen); }\nvoid fill(picture pic = currentpicture, conic g, pen p=defaultpen)\n    { filldraw(pic, (path) g, p); }\n// some geometry\npair foot(pair P, pair A, pair B) { return foot(triangle(A,B,P).VC); }\npair orthocenter(pair A, pair B, pair C) { return orthocentercenter(A,B,C); }\npair centroid(pair A, pair B, pair C) { return (A+B+C)/3; }\n// cse5 abbreviations\npath CP(pair P, pair A) { return circle(P, abs(A-P)); }\npath CR(pair P, real r) { return circle(P, r); }\npair IP(path p, path q) { return intersectionpoints(p,q)[0]; }\npair OP(path p, path q) { return intersectionpoints(p,q)[1]; }\npath Line(pair A, pair B, real a=0.6, real b=a) { return (a*(A-B)+A)--(b*(B-A)+B); }\nsize(%s);";
 
-type Token = string | Token[];
 type Operation = { code: string; post?: string; comment: string; sourceLine: number };
 export interface TranspileOptions {
-  v2?: boolean;
   preamble?: boolean;
   size?: string;
   softLabel?: boolean;
@@ -45,74 +41,6 @@ function tokenize(line: string): string[] {
     value = value.replaceAll(old, replacement);
   }
   return value.trim().split(/\s+/u).filter(Boolean);
-}
-const joiners = ['--', '..', '^^'];
-const arithmetic: Record<string, string> = { plus: '+', minus: '-', mult: '*', divide: '/' };
-function pythonString(value: Token): string {
-  if (typeof value === 'string') {
-    return value;
-  }
-  // Python list repr is used by upstream for a nested expression head.
-  return '[' + value.map(v => typeof v === 'string' ? "'" + v.replaceAll('\\', '\\\\').replaceAll("'", "\\'") + "'" : pythonString(v)).join(', ') + ']';
-}
-function emitToken(value: Token): string {
-  if (typeof value === 'string') {
-    return value;
-  }
-  if (value.includes(',')) {
-    return '(' + value.map(emitToken).join(' ') + ')';
-  }
-  if (value.length === 0) {
-    throw new SyntaxError('Empty expression');
-  }
-  const [head, ...tail] = value;
-  if (!tail.length) {
-    return emitToken(head);
-  }
-  if (typeof tail[0] === 'string' && joiners.includes(tail[0])) {
-    return value.map(emitToken).join(', ');
-  }
-  const operator = typeof head === 'string' && Object.hasOwn(arithmetic, head) ? arithmetic[head] : undefined;
-  if (operator) {
-    return '(' + tail.map(emitToken).join(operator) + ')';
-  }
-  return pythonString(head) + '(' + tail.map(emitToken).join(', ') + ')';
-}
-function parseExpression(input: string[]): string {
-  if (!input.length) {
-    throw new SyntaxError('Missing expression');
-  }
-  const tokens = input[0].endsWith('(') && input[input.length - 1] === ')' ? input : ['(', ...input, ')'];
-  let i = 0;
-  function subexpression(functionMode = false): Token {
-    const token = tokens[i++];
-    if (token === undefined) {
-      throw new SyntaxError('Unexpected end of line');
-    }
-    if (token.endsWith('(')) {
-      const isFunction = token.length > 1;
-      const result: Token[] = isFunction ? [token.slice(0, -1)] : [];
-      while (tokens[i] !== ')') {
-        result.push(subexpression(isFunction));
-      }
-      i++;
-      return result;
-    }
-    return token === ',' && functionMode ? '' : token;
-  }
-  const expressions: Token[] = [];
-  while (i < tokens.length) {
-    const expression = subexpression();
-    // The Python parser filters an iterable here, even when it is a bare string.
-    // Preserve its output for consecutive parenthesized transformations.
-    expressions.push((typeof expression === 'string' ? Array.from(expression) : expression)
-      .filter(v => v.length > 0));
-  }
-  let result = expressions.map(emitToken).join('*');
-  for (const joiner of joiners) {
-    result = result.replaceAll(', ' + joiner + ', ', joiner);
-  }
-  return result;
 }
 function point(name: string, expression: string, comment: string, sourceLine: number, dot = true, label = true, direction = 'dir(' + name + ')'): Operation {
   const args = label
@@ -162,6 +90,22 @@ function regularAngle(i: number, n: number): string {
   const angle = (90 + i * 360 / n) % 360;
   return Number.isInteger(angle) ? angle.toFixed(1) : String(angle);
 }
+function parseSpecialOrEmpty(line: string, sourceLine: number): Operation[] {
+  const tokens = tokenize(line);
+  if (!tokens.length) {
+    return [{ code: '', comment: '', sourceLine }];
+  }
+  const [, kind, ...names] = tokens;
+  if (kind !== 'triangle' && kind !== 'regular') {
+    throw new SyntaxError(kind ? 'Special command ' + kind + ' not recognized' : "Can't parse special command");
+  }
+  const result: Operation[] = [];
+  const positions = kind === 'triangle' ? ['110', '210', '330'] : names.map((_, i) => regularAngle(i, names.length));
+  for (let i = 0; i < Math.min(names.length, positions.length); i++) {
+    result.push(point(names[i], 'dir(' + positions[i] + ')', '', sourceLine));
+  }
+  return result;
+}
 function parseV2Line(line: string, soft: boolean, sourceLine: number, spans: LiteralSpan[]): Operation[] {
   const raw = line.trimStart();
   if (raw.startsWith('!')) {
@@ -169,7 +113,7 @@ function parseV2Line(line: string, soft: boolean, sourceLine: number, spans: Lit
   }
   const code = line.split('#', 1)[0].trimEnd();
   if (!code || code.trimStart().startsWith('~')) {
-    return parseLine(code, soft, sourceLine).map(op => ({ ...op, comment: '' }));
+    return parseSpecialOrEmpty(code, sourceLine);
   }
   const eq = code.indexOf('=');
   const { expression, fill, outline } = parseV2(code.slice(eq + 1), eq < 0, sourceLine, eq + 1, spans);
@@ -186,43 +130,6 @@ function parseV2Line(line: string, soft: boolean, sourceLine: number, spans: Lit
   return [{ code: command, comment: '', sourceLine }];
 }
 
-function parseLine(line: string, softLabel: boolean, sourceLine: number): Operation[] {
-  if (line.startsWith('!')) {
-    return [{code: line.slice(1).trim(), comment: '', sourceLine}];
-  }
-  const hash = line.indexOf('#');
-  const comment = hash < 0 ? '' : line.slice(hash + 1);
-  const tokens = tokenize(hash < 0 ? line : line.slice(0, hash));
-  if (!tokens.length) {
-    return [{code: '', comment, sourceLine}];
-  }
-  if (tokens[0] === '~') {
-    const [, kind, ...names] = tokens;
-    if (kind !== 'triangle' && kind !== 'regular') {
-      throw new SyntaxError(kind ? 'Special command ' + kind + ' not recognized' : "Can't parse special command");
-    }
-    const result: Operation[] = comment ? [{code: '', comment, sourceLine}] : [];
-    const positions = kind === 'triangle' ? ['110', '210', '330'] : names.map((_, i) => regularAngle(i, names.length));
-    for (let i = 0; i < Math.min(names.length, positions.length); i++) {
-      result.push(point(names[i], 'dir(' + positions[i] + ')', 'via ~' + kind, sourceLine));
-    }
-    return result;
-  }
-  const equals = tokens.indexOf('=');
-  if (equals >= 0) {
-    const name = parseName(tokens.slice(0, equals), softLabel);
-    return [point(name.name, parseExpression(tokens.slice(equals + 1)), comment, sourceLine, name.dot, name.label, name.direction)];
-  }
-  const slash = tokens.indexOf('/');
-  const exp = parseExpression(slash < 0 ? tokens : tokens.slice(0, slash));
-  const pens = slash < 0 ? [] : tokens.slice(slash + 1);
-  const divider = pens.indexOf('/');
-  const fill = divider < 0 ? '' : pens.slice(0, divider).map(p => /^\d*\.?\d*$/.test(p) ? 'opacity(' + p + ')' : p).join('+');
-  const outline = (divider < 0 ? pens : pens.slice(divider + 1)).join('+');
-  return [{code: fill ? 'filldraw(' + exp + ', ' + fill + ', ' + (outline || 'defaultpen') + ');'
-    : 'draw(' + exp + (outline ? ', ' + outline : '') + ');', comment, sourceLine}];
-}
-
 export function transpileTsqxWithSourceMap(source: string, options: TranspileOptions = {}): TranspileResult {
   // Match Python CLI universal newline handling. A terminal newline is not an extra blank operation.
   const original = source.replace(/\r\n?/g, '\n');
@@ -234,8 +141,7 @@ export function transpileTsqxWithSourceMap(source: string, options: TranspileOpt
   const literalSpans: LiteralSpan[] = [];
   for (let i = 0; i < lines.length; i++) {
     try {
-      const parsed = options.v2 !== false ? parseV2Line(lines[i], options.softLabel ?? false, i + 1, literalSpans)
-        : parseLine(lines[i], options.softLabel ?? false, i + 1);
+      const parsed = parseV2Line(lines[i], options.softLabel ?? false, i + 1, literalSpans);
       for (const operation of parsed) {
         operations.push(operation);
       }
@@ -250,7 +156,7 @@ export function transpileTsqxWithSourceMap(source: string, options: TranspileOpt
   const lineMap = new Map<number, number>();
   let currentAsyLine = 1;
   if (options.preamble) {
-    const preambleText = (options.v2 !== false ? V2_PREAMBLE : PREAMBLE).replace('%s', () => options.size ?? '8cm');
+    const preambleText = V2_PREAMBLE.replace('%s', () => options.size ?? '8cm');
     result.push(preambleText);
     currentAsyLine += preambleText.split('\n').length;
   }
@@ -321,28 +227,24 @@ function readSizeArg(size: string | undefined): string {
   return size;
 }
 
-export function usesV2(args: readonly string[]): boolean {
-  return !args.includes('--v1');
-}
-
-export function validateVersion(args: readonly string[]): void {
-  const end = args.indexOf('--');
-  if (end >= 0 && args.slice(end + 1).some(arg => arg === '--v1' || arg === '--v2')) {
-    throw new SyntaxError('Place the TSQX version before --');
-  }
-  if (args.includes('--v1') && args.includes('--v2')) {
-    throw new SyntaxError('Choose only one TSQX version: --v1 or --v2');
+function rejectLegacyVersionFlags(args: readonly string[]): void {
+  for (const arg of args) {
+    if (arg === '--') {
+      break;
+    }
+    if (arg === '--v1' || arg === '--v2') {
+      throw new SyntaxError(
+        `${arg} is no longer supported. Use upstream TSQX v2.0.0 CLI flags (-p, -s, -b, -t).`
+      );
+    }
   }
 }
 
 export function parseTranspilerArgs(args: readonly string[]): TranspileOptions {
-  validateVersion(args);
-  const options: TranspileOptions = { v2: usesV2(args) };
+  rejectLegacyVersionFlags(args);
+  const options: TranspileOptions = {};
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--v2' || arg === '--v1') {
-      continue;
-    }
     if (arg === '--' && i === args.length - 1) {
       break;
     }

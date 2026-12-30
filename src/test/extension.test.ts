@@ -44,6 +44,8 @@ suite('Extension Test Suite', () => {
 		assert.strictEqual(config.get('outputDirectory'), '');
 		assert.strictEqual(config.get('pdfConverterPath'), 'pdftocairo');
 		assert.strictEqual(config.get('pngDpi'), 144);
+		assert.strictEqual(config.get('themeScriptPath'), '');
+		assert.strictEqual(config.get('pythonPath'), '');
 	});
 
 	test('exposes separate sidebar views and keeps commands in their panels', () => {
@@ -198,7 +200,7 @@ suite('Extension Test Suite', () => {
 			.flatMap(hover => hover.contents)
 			.find(content => content instanceof vscode.MarkdownString);
 		assert.ok(builtinHover instanceof vscode.MarkdownString);
-		assert.ok(builtinHover.value.includes('docs/syntax-reference.md'));
+		assert.ok(builtinHover.value.includes('book/docs/syntax-reference.md'));
 		assert.match(builtinHover.value, /refl P A B/);
 
 		const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>(

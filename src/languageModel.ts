@@ -159,7 +159,7 @@ export function parseDefinitions(text: string): TsqxDefinition[] {
 /**
  * Detect common TSQX parser lexical traps directly on source lines before or alongside compilation.
  */
-export function lintTsqxSource(text: string, v2 = true): TsqxSourceWarning[] {
+export function lintTsqxSource(text: string): TsqxSourceWarning[] {
   const warnings: TsqxSourceWarning[] = [];
   const lines = text.split(/\r?\n/);
 
@@ -173,22 +173,7 @@ export function lintTsqxSource(text: string, v2 = true): TsqxSourceWarning[] {
     const eqIdx = raw.indexOf('=');
     const slashIdx = raw.indexOf('/');
 
-    // 1. Parenthesized pen call after `/` (e.g., `A--B / gray(0.5)`, `A--B / linewidth(1.5)`)
-    if (!v2 && eqIdx < 0 && slashIdx >= 0) {
-      const afterSlash = raw.slice(slashIdx + 1);
-      const parenMatch = afterSlash.match(/([A-Za-z_][A-Za-z0-9_]*)\s*\([^)]*\)/);
-      if (parenMatch && parenMatch.index !== undefined) {
-        const start = slashIdx + 1 + parenMatch.index;
-        warnings.push({
-          line,
-          start,
-          end: start + parenMatch[0].length,
-          message: `TSQX splits parentheses after '/' into invalid '+' tokens (${parenMatch[0]}). Use an unparenthesized semantic pen (e.g. aux, key, circ) or raw '!draw(...);'.`,
-        });
-      }
-    }
-
-    // 2. Drawing statement with trailing style token(s) but missing `/` (e.g. `A--B dashed blue`)
+    // Drawing statement with trailing style token(s) but missing `/` (e.g. `A--B dashed blue`)
     if (eqIdx < 0 && slashIdx < 0) {
       const pathStyleMatch = raw.match(/^\s*([A-Za-z0-9_'&()+.*-]+(?:--|\.\.)[A-Za-z0-9_'&()+.*-]+)\s+([A-Za-z_][A-Za-z0-9_]*(?:\s+[A-Za-z_][A-Za-z0-9_]*)*)\s*$/);
       if (pathStyleMatch) {
@@ -203,36 +188,6 @@ export function lintTsqxSource(text: string, v2 = true): TsqxSourceWarning[] {
           });
         }
       }
-    }
-
-    if (v2) {
-      continue;
-    }
-
-    // 3. Infix minus with leading space in assignment (e.g. `P = 2*A - B` -> `2*A(-B)`)
-    if (eqIdx >= 0) {
-      const rhs = raw.slice(eqIdx + 1);
-      const spacedMinus = rhs.match(/\S\s+-\s+\S/);
-      if (spacedMinus && spacedMinus.index !== undefined) {
-        const start = eqIdx + 1 + spacedMinus.index;
-        warnings.push({
-          line,
-          start,
-          end: start + spacedMinus[0].length,
-          message: `Spaced minus "${spacedMinus[0]}" can be misparsed as a function call by TSQX. Remove spaces around '-' (e.g. 2*A-B) or use 'minus'.`,
-        });
-      }
-    }
-
-    // 4. Two parenthesized expressions directly joined by `--` (e.g. `(foot A B C)--(foot B C A)`)
-    const parenJoin = raw.match(/\)\s*--\s*\(/);
-    if (parenJoin && parenJoin.index !== undefined) {
-      warnings.push({
-        line,
-        start: parenJoin.index,
-        end: parenJoin.index + parenJoin[0].length,
-        message: 'Joining two parenthesized expressions directly with "--" triggers a TSQX parser bug. Assign each endpoint to a named point first.',
-      });
     }
   }
 

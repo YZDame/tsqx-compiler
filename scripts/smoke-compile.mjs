@@ -24,6 +24,9 @@ const pdfPath = path.join(tempDir, `${basename}.pdf`);
 
 const tsqxBin = process.env.TSQX_PATH || 'tsqx';
 const asyBin = process.env.ASY_PATH || 'asy';
+const pythonBin = process.env.TSQX_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+const theme = (process.env.TSQX_THEME || 'none').trim();
+const themeScript = (process.env.TSQX_THEME_SCRIPT || '').trim();
 const extraArgs = (process.env.TSQX_ARGS || '-p').trim().split(/\s+/).filter(Boolean);
 
 try {
@@ -43,7 +46,27 @@ try {
 		throw new Error(`tsqx exited with code ${tsqxResult.status}\n${tsqxResult.stderr || ''}`.trim());
 	}
 
-	writeFileSync(asyPath, tsqxResult.stdout, 'utf8');
+	let asyContent = tsqxResult.stdout;
+	if (theme && theme !== 'none' && themeScript) {
+		const themeResult = spawnSync(
+			pythonBin,
+			[path.resolve(themeScript), '--from-asy', '--theme', theme, '--source', inputPath],
+			{
+				input: asyContent,
+				encoding: 'utf8',
+				timeout: 30_000,
+			}
+		);
+		if (themeResult.error) {
+			throw themeResult.error;
+		}
+		if (themeResult.status !== 0) {
+			throw new Error(`tsqx_theme.py exited with code ${themeResult.status}\n${themeResult.stderr || ''}`.trim());
+		}
+		asyContent = themeResult.stdout;
+	}
+
+	writeFileSync(asyPath, asyContent, 'utf8');
 
 	const asyResult = spawnSync(asyBin, [`${basename}.asy`], {
 		cwd: tempDir,

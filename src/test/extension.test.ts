@@ -227,6 +227,8 @@ suite('Extension Test Suite', () => {
 			});
 			const panel = manager['panels'].get(sourcePath);
 			assert.ok(panel);
+			assert.doesNotMatch(panel.webview.html, /<button|zoomIn|zoomOut|getElementById\('(?:actual|fit)'\)/);
+			assert.match(panel.webview.html, /id="viewport" tabindex="0"/);
 			assert.strictEqual(panel.webview.options.localResourceRoots?.length, 1);
 			manager.refresh(sourcePath, svgPath);
 			assert.strictEqual(manager['panels'].get(sourcePath), panel);

@@ -141,17 +141,15 @@ function previewHtml(webview: vscode.Webview, svgPath?: string): string {
   <style nonce="${nonce}">
     html, body { height: 100%; margin: 0; color: var(--vscode-foreground); background: var(--vscode-editor-background); }
     body { display: grid; grid-template-rows: auto auto 1fr; font-family: var(--vscode-font-family); }
-    #toolbar { display: flex; gap: 6px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--vscode-panel-border); }
-    button { color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 0; padding: 4px 9px; cursor: pointer; }
-    button:hover { background: var(--vscode-button-hoverBackground); }
+    #toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--vscode-panel-border); }
     .badge { font-size: 11px; padding: 2px 7px; border-radius: 10px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
     .badge.ok { background: #1b6e35; color: #ffffff; }
     .badge.fail { background: #b91c1c; color: #ffffff; }
-    #modeBadge { margin-left: 4px; }
+    #checksBadge:empty { display: none; }
     #status { margin-left: auto; opacity: .8; }
     #checksBanner { display: none; padding: 6px 10px; font-size: 12px; border-bottom: 1px solid var(--vscode-panel-border); background: rgba(185, 28, 28, 0.14); color: var(--vscode-errorForeground); text-align: left; }
-    #viewport { overflow: auto; padding: 24px; text-align: center; }
-    #figure { display: ${svgUri ? 'inline-block' : 'none'}; width: 100%; height: auto; transform-origin: top center; background: white; box-shadow: 0 2px 12px rgba(0,0,0,.22); }
+    #viewport { grid-row: 3; overflow: auto; padding: 24px; text-align: center; }
+    #figure { display: ${svgUri ? 'inline-block' : 'none'}; width: 100%; max-width: none; height: auto; background: white; box-shadow: 0 2px 12px rgba(0,0,0,.22); }
     #instantHost { display: none; margin: 0 auto; background: white; box-shadow: 0 2px 12px rgba(0,0,0,.22); }
     #instantHost [data-tsqx-line] { cursor: pointer; }
     #instantHost svg { display: block; width: 100%; height: auto; }
@@ -160,16 +158,12 @@ function previewHtml(webview: vscode.Webview, svgPath?: string): string {
 </head>
 <body>
   <div id="toolbar">
-    <button id="zoomOut" title="Zoom out">−</button>
-    <button id="zoomIn" title="Zoom in">+</button>
-    <button id="actual" title="Reset preview zoom">Reset</button>
-    <button id="fit" title="Fit width">Fit</button>
     <span id="modeBadge" class="badge">Preview</span>
-    <span id="checksBadge" class="badge" style="display:none"></span>
+    <span id="checksBadge" class="badge"></span>
     <span id="status">100%</span>
   </div>
   <div id="checksBanner"></div>
-  <div id="viewport">
+  <div id="viewport" tabindex="0" aria-label="Figure preview. Use plus and minus to zoom, zero to fit width.">
     <div id="error"></div>
     <div id="instantHost"></div>
     <img id="figure" src="${svgUri}" alt="TSQX figure preview">
@@ -199,14 +193,42 @@ function previewHtml(webview: vscode.Webview, svgPath?: string): string {
       status.textContent = Math.round(zoom * 100) + '%';
       persist();
     }
-    function setZoom(next) {
+    function setZoom(next, x, y) {
+      const figure = instantHost.style.display === 'inline-block' ? instantHost : image;
+      const before = figure.getBoundingClientRect();
       zoom = Math.min(8, Math.max(0.1, next));
       applyZoom();
+      if (before.width && before.height) {
+        const after = figure.getBoundingClientRect();
+        viewport.scrollBy(
+          after.left - x + (x - before.left) * after.width / before.width,
+          after.top - y + (y - before.top) * after.height / before.height
+        );
+      }
     }
-    document.getElementById('zoomOut').addEventListener('click', () => setZoom(zoom / 1.2));
-    document.getElementById('zoomIn').addEventListener('click', () => setZoom(zoom * 1.2));
-    document.getElementById('actual').addEventListener('click', () => setZoom(1));
-    document.getElementById('fit').addEventListener('click', () => setZoom(1));
+    viewport.addEventListener('wheel', event => {
+      // Chromium reports trackpad pinch as Ctrl+wheel. Leave ordinary scrolling native.
+      if (!(event.ctrlKey || event.metaKey) || !event.deltaY) { return; }
+      event.preventDefault();
+      viewport.focus({ preventScroll: true });
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
+      setZoom(zoom * Math.exp(-event.deltaY * unit * 0.002), event.clientX, event.clientY);
+    }, { passive: false });
+    viewport.addEventListener('keydown', event => {
+      if (event.ctrlKey || event.metaKey || event.altKey) { return; }
+      const rect = viewport.getBoundingClientRect();
+      if (event.key === '0') {
+        zoom = 1;
+        viewport.scrollTo(0, 0);
+        applyZoom();
+      } else if (event.key === '+' || event.key === '=' || event.key === '-') {
+        setZoom(event.key === '-' ? zoom / 1.2 : zoom * 1.2,
+          rect.left + rect.width / 2, rect.top + rect.height / 2);
+      } else {
+        return;
+      }
+      event.preventDefault();
+    });
     viewport.addEventListener('scroll', persist, { passive: true });
     instantHost.addEventListener('click', event => {
       const target = event.target?.closest('[data-tsqx-line]');

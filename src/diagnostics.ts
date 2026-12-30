@@ -2,8 +2,8 @@ import * as vscode from 'vscode';
 import { CompilationResult } from './compiler';
 import { lintTsqxSource } from './languageModel';
 
-export function createSourceLintDiagnostics(sourceText: string): vscode.Diagnostic[] {
-  return lintTsqxSource(sourceText).map(warning => {
+export function createSourceLintDiagnostics(sourceText: string, v2 = false): vscode.Diagnostic[] {
+  return lintTsqxSource(sourceText, v2).map(warning => {
     const range = new vscode.Range(warning.line, warning.start, warning.line, warning.end);
     const diagnostic = new vscode.Diagnostic(range, warning.message, vscode.DiagnosticSeverity.Warning);
     diagnostic.source = 'TSQX Compiler (lint)';

@@ -339,7 +339,8 @@ export function activate(context: vscode.ExtensionContext) {
 		const existing = (diagnosticCollection.get(doc.uri) ?? []).filter(
 			d => d.source !== 'TSQX Compiler (lint)'
 		);
-		diagnosticCollection.set(doc.uri, [...createSourceLintDiagnostics(doc.getText()), ...existing]);
+		diagnosticCollection.set(doc.uri, [...createSourceLintDiagnostics(doc.getText(),
+			normalizeExtraArgs(getConfig(doc.uri).get<unknown>('extraTsqxArgs', ['-p'])).includes('--v2')), ...existing]);
 	};
 	const scheduleSourceLint = (doc: vscode.TextDocument) => {
 		if (!isTsqxFile(doc)) { return; }

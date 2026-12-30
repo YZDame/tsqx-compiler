@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { lintTsqxSource } from '../languageModel';
 import { evaluateTsqxNative, renderNativeSvg } from '../nativeEngine';
 import { renderInstantPreview } from '../livePreviewEngine';
 import { transpileTsqxWithSourceMap, parseTranspilerArgs, TranspileSyntaxError } from '../transpiler';
@@ -42,3 +43,15 @@ for (const v2 of [false, true]) {
     }
   });
 }
+
+test('v2 groups transform chains and accepts a trailing empty outline', () => {
+  const code = 'P = (rotate -30 E)(foot A B C)\nQ = 2*(foot A B C)\nA--B--C--cycle / 0.2 red /';
+  const { asy } = transpileTsqxWithSourceMap(code, options);
+  assert.ok(asy.includes('pair P = rotate(-30, E)*projection(B, C)*A;'));
+  assert.ok(asy.includes('pair Q = 2*(projection(B, C)*A);'));
+  assert.ok(asy.includes('filldraw(A--B--C--cycle, opacity(0.2)+red, defaultpen);'));
+});
+
+test('v2 diagnostics retain missing pen separators without legacy grammar warnings', () => {
+  assert.equal(lintTsqxSource('P = A - B\n(A)--(B) / linewidth(2)\nA--B blue', true).length, 1);
+});

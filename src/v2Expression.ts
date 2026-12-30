@@ -43,7 +43,7 @@ export function parseV2(text: string, draw: boolean, line: number, offset: numbe
     if (/^(?:\d|\.\d)/.test(m[0])) {
       spans.push({ line, start: offset + start, end: offset + end, text: m[0] });
     }
-    return { value: m[0], before: /\s/.test(text[start - 1] ?? ''), after: /\s/.test(text[end] ?? '') };
+    return { value: m[0], before: /\s/.test(text[start - 1] ?? ''), after: end === text.length || /\s/.test(text[end]) };
   });
   let i = 0;
   const peek = (): string => tokens[i]?.value ?? '';
@@ -87,7 +87,7 @@ export function parseV2(text: string, draw: boolean, line: number, offset: numbe
       if (!items.length) {
         throw new SyntaxError('Empty brackets');
       }
-      node = items.length === 1 ? { text: wrap(items[0], 6), prec: 6, group: true }
+      node = items.length === 1 ? { text: items[0].text, prec: items[0].prec, group: true }
         : atom('(' + items.map(x => x.text).join(', ') + ')');
     } else if (/^[A-Za-z_]/.test(raw)) {
       i++;
@@ -117,7 +117,10 @@ export function parseV2(text: string, draw: boolean, line: number, offset: numbe
       i++;
       const prec = levels.get(op)!;
       const right = operand(depth, prec + 1);
-      node = { text: wrap(node, prec === 4 ? 3 : prec) + op + wrap(right, prec + Number(op === '-' || op === '/')), prec };
+      const leftMin = prec === 4 ? 3 : prec;
+      const rightMin = prec + Number(op === '-' || op === '/');
+      node = { text: wrap(node, node.group && node.prec !== 3 ? 6 : leftMin) + op +
+        wrap(right, right.group && right.prec !== 3 ? 6 : rightMin), prec };
     }
     return node;
   }

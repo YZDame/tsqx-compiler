@@ -35,6 +35,9 @@ export const TSQX_BUILTINS: readonly TsqxBuiltin[] = [
   builtin('centroid', 'centroid A B C', 'Centroid of triangle ABC.', 'centroid ${1:A} ${2:B} ${3:C}'),
   builtin('excenter', 'excenter A B C', 'A-excenter of triangle ABC (built into Asymptote geometry).', 'excenter ${1:A} ${2:B} ${3:C}'),
   builtin('midpoint', 'midpoint A--B', 'Midpoint of a segment or path.', 'midpoint ${1:A}--${2:B}'),
+  builtin('second', 'second O A P', 'TSQX v2: second intersection of PA with the circle centered at O through A.', 'second ${1:O} ${2:A} ${3:P}'),
+  builtin('refl', 'refl P A B', 'TSQX v2: reflection across line AB.', 'refl ${1:P} ${2:A} ${3:B}'),
+  builtin('reflpoint', 'reflpoint X M', 'TSQX v2: reflection about point M.', 'reflpoint ${1:X} ${2:M}'),
   builtin('foot', 'foot P A B', 'Foot of the perpendicular from P to line AB.', 'foot ${1:P} ${2:A} ${3:B}'),
   builtin('extension', 'extension A B C D', 'Intersection of lines AB and CD.', 'extension ${1:A} ${2:B} ${3:C} ${4:D}'),
   builtin('incircle', 'incircle A B C', 'Incircle of triangle ABC.', 'incircle ${1:A} ${2:B} ${3:C}'),
@@ -156,7 +159,7 @@ export function parseDefinitions(text: string): TsqxDefinition[] {
 /**
  * Detect common TSQX parser lexical traps directly on source lines before or alongside compilation.
  */
-export function lintTsqxSource(text: string): TsqxSourceWarning[] {
+export function lintTsqxSource(text: string, v2 = false): TsqxSourceWarning[] {
   const warnings: TsqxSourceWarning[] = [];
   const lines = text.split(/\r?\n/);
 
@@ -171,7 +174,7 @@ export function lintTsqxSource(text: string): TsqxSourceWarning[] {
     const slashIdx = raw.indexOf('/');
 
     // 1. Parenthesized pen call after `/` (e.g., `A--B / gray(0.5)`, `A--B / linewidth(1.5)`)
-    if (eqIdx < 0 && slashIdx >= 0) {
+    if (!v2 && eqIdx < 0 && slashIdx >= 0) {
       const afterSlash = raw.slice(slashIdx + 1);
       const parenMatch = afterSlash.match(/([A-Za-z_][A-Za-z0-9_]*)\s*\([^)]*\)/);
       if (parenMatch && parenMatch.index !== undefined) {
@@ -200,6 +203,10 @@ export function lintTsqxSource(text: string): TsqxSourceWarning[] {
           });
         }
       }
+    }
+
+    if (v2) {
+      continue;
     }
 
     // 3. Infix minus with leading space in assignment (e.g. `P = 2*A - B` -> `2*A(-B)`)

@@ -2,7 +2,7 @@
   "name": "tsqx-compiler",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "publisher": "LYDT",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -449,7 +449,11 @@
         },
         "tsqx.canvasBackground": {
           "type": "string",
-          "enum": ["white", "black", "transparent"],
+          "enum": [
+            "white",
+            "black",
+            "transparent"
+          ],
           "default": "white",
           "scope": "window",
           "description": "%config.canvasBackground.description%"

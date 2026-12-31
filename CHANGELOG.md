@@ -4,6 +4,11 @@ All notable changes to the TSQX Compiler extension will be documented in this fi
 
 ## [Unreleased]
 
+## [0.10.2]
+
+- Limit preview backgrounds to the figure and remember the selection in extension storage if VS Code cannot write the setting.
+- Show localized theme names and brief usage suggestions without internal numbering.
+
 ## [0.10.1] - 2026-12-31
 
 - Remove the preview toolbar. Focus the canvas and press `M` to switch renderers or `C` to show check details below the figure.

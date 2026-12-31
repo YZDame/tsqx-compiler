@@ -1,3 +1,4 @@
+import { canvasBackground, saveCanvas, clearCanvasFallback } from '../canvas';
 import * as assert from 'assert';
 import * as vscode from 'vscode';
 import { createDiagnosticEntries } from '../diagnostics';
@@ -34,6 +35,26 @@ suite('Extension Test Suite', () => {
 		assert.ok(commands.includes('tsqx.newFigure'));
 		assert.ok(commands.includes('tsqx.toggleAutoCompile'));
 		assert.ok(commands.includes('tsqx.setLanguage'));
+	});
+
+	test('switches canvas when registered, missing or rejected', async () => {
+		await vscode.extensions.getExtension('LYDT.tsqx-compiler')!.activate();
+		const config = vscode.workspace.getConfiguration('tsqx');
+		const previous = config.inspect('canvasBackground')?.globalValue;
+		try {
+			await saveCanvas('black');
+			assert.strictEqual(vscode.workspace.getConfiguration('tsqx').get('canvasBackground'), 'black');
+			await saveCanvas('transparent', { inspect: () => undefined } as unknown as vscode.WorkspaceConfiguration);
+			assert.strictEqual(canvasBackground(), 'transparent');
+			await saveCanvas('white', {
+				inspect: () => ({}),
+				update: async () => { throw new Error('unregistered'); },
+			} as unknown as vscode.WorkspaceConfiguration);
+			assert.strictEqual(canvasBackground(), 'white');
+		} finally {
+			await clearCanvasFallback();
+			await config.update('canvasBackground', previous, vscode.ConfigurationTarget.Global);
+		}
 	});
 
 	test('exposes default configuration values', () => {
@@ -379,6 +400,8 @@ fs.writeFileSync(${JSON.stringify(converted)}, '');
 			assert.doesNotMatch(panel.webview.html, /<button|zoomIn|zoomOut|getElementById\('(?:actual|fit)'\)/);
 			assert.match(panel.webview.html, /id="viewport" tabindex="0"/);
 			assert.doesNotMatch(panel.webview.html, /id="(?:toolbar|modeBadge|checksBadge)"/);
+			assert.match(panel.webview.html, /#paper \{[^}]*background: var\(--paper\)/);
+			assert.doesNotMatch(panel.webview.html, /#viewport \{[^}]*background: var\(--paper\)/);
 			assert.match(panel.webview.html, /data-paper="white"/);
 			assert.match(panel.webview.html, /aria-keyshortcuts="M C"/);
 			assert.match(panel.webview.html, /event.data.type === 'canvasBackground'/);

@@ -1,3 +1,4 @@
+import { canvasBackground, initCanvas, saveCanvas, clearCanvasFallback } from './canvas';
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -22,7 +23,7 @@ import { parseTranspilerArgs, transpileTsqx } from './transpiler';
 import { createDiagnosticEntries, createSourceLintDiagnostics } from './diagnostics';
 import { CompileCoordinator } from './compileCoordinator';
 import { resolveOutputDirectory } from './outputDirectory';
-import { canvasChoices, TsqxSidebarProvider } from './sidebarProvider';
+import { diagramThemes, canvasChoices, TsqxSidebarProvider } from './sidebarProvider';
 import { registerSnippetView } from './snippetView';
 import { registerLanguageFeatures } from './languageFeatures';
 import { openFigureTemplate } from './templates';
@@ -54,7 +55,6 @@ import {
 	resolveEffectiveTheme,
 	resolvePythonPath,
 	resolveThemeScriptPath,
-	TsqxThemeSetting,
 } from './themes';
 
 const execFileAsync = promisify(execFile);
@@ -111,6 +111,7 @@ function getWarmWorker(asyPath: string, ldgeoPath: string): WarmAsyWorker | unde
 }
 
 export function activate(context: vscode.ExtensionContext) {
+	initCanvas(context.globalState);
 	extensionContext = context;
 	// Output channel for detailed logs
 	outputChannel = vscode.window.createOutputChannel(vscode.l10n.t('TSQX Compiler'));
@@ -512,14 +513,13 @@ export function activate(context: vscode.ExtensionContext) {
 
 	context.subscriptions.push(
 		vscode.commands.registerCommand('tsqx.canvasBackground', async () => {
-			const config = vscode.workspace.getConfiguration('tsqx');
-			const current = config.get<string>('canvasBackground', 'white');
+			const current = canvasBackground();
 			const items = canvasChoices().map(item => ({ ...item, label: (item.value === current ? '$(check) ' : '') + item.label }));
 			const picked = await vscode.window.showQuickPick(items, { title: vscode.l10n.t('Canvas Background') });
 			if (!picked || picked.value === current) { return; }
-			const target = config.inspect('canvasBackground')?.workspaceValue === undefined
-				? vscode.ConfigurationTarget.Global : vscode.ConfigurationTarget.Workspace;
-			await config.update('canvasBackground', picked.value, target);
+			await saveCanvas(picked.value);
+			previewManager.updateCanvasBackground();
+			settingsView.refresh();
 		})
 	);
 
@@ -678,7 +678,12 @@ export function activate(context: vscode.ExtensionContext) {
 	context.subscriptions.push(
 		vscode.workspace.onDidChangeConfiguration((e) => {
 			if (e.affectsConfiguration('tsqx.canvasBackground')) {
-				previewManager.updateCanvasBackground();
+				void clearCanvasFallback().then(() => {
+					previewManager.updateCanvasBackground();
+					settingsView.refresh();
+				});
+				const keys = Object.keys(context.extension.packageJSON.contributes.configuration.properties);
+				if (!keys.some(key => key !== 'tsqx.canvasBackground' && e.affectsConfiguration(key))) { return; }
 			}
 			if (e.affectsConfiguration('tsqx')) {
 				invalidateThemeCache();
@@ -1257,23 +1262,9 @@ async function selectDiagramTheme(settingsView: TsqxSidebarProvider): Promise<vo
 	const uri = vscode.window.activeTextEditor?.document.uri;
 	const config = getConfig(uri);
 	const current = normalizeThemeSetting(config.get<string>('theme', 'auto'));
-	const choices: Array<vscode.QuickPickItem & { value: TsqxThemeSetting }> = [
-		{ label: 'auto', description: vscode.l10n.t('Detect .tsqxrc.json / project.yaml, or okabe-ito when semantic tokens appear'), value: 'auto' },
-		{ label: 'latte', description: '05 Catppuccin Latte', value: 'latte' },
-		{ label: 'tol-muted', description: '06 Paul Tol Muted', value: 'tol-muted' },
-		{ label: 'okabe-ito', description: '07 Okabe–Ito', value: 'okabe-ito' },
-		{ label: 'okabe-ito-v1', description: vscode.l10n.t('Compatibility · original Okabe–Ito'), value: 'okabe-ito-v1' },
-		{ label: 'matlab', description: 'S3 MATLAB Legacy ColorOrder', value: 'matlab' },
-		{ label: 'colormath', description: vscode.l10n.t('ColorMath LaTeX class palette (BNUBlue, Orange, SYUSGreen, THUPurple)'), value: 'colormath' },
-		{ label: 'classic', description: vscode.l10n.t('Compatibility · Original olympiad handout theme (charcoal, academic blue, crimson)'), value: 'classic' },
-		{ label: 'print', description: vscode.l10n.t('Compatibility · Monochrome high-contrast exam theme (solid light grays, distinct dash styles)'), value: 'print' },
-		{ label: 'flexoki', description: vscode.l10n.t('Compatibility · Warm ink-on-paper low-glare palette'), value: 'flexoki' },
-		{ label: 'slides', description: vscode.l10n.t('Compatibility · Bold 16:9 classroom projection palette (+40% stroke & 11pt labels)'), value: 'slides' },
-		{ label: 'evan', description: vscode.l10n.t('Compatibility · Evan-inspired native pens'), value: 'evan' },
-		{ label: 'none', description: vscode.l10n.t('Disable ldgeo.asy auto-import (vanilla upstream tsqx)'), value: 'none' },
-	];
+	const choices = diagramThemes();
 	const picked = await vscode.window.showQuickPick(choices, {
-		title: vscode.l10n.t('Select TSQX Diagram Theme (current: {0})', current),
+		title: vscode.l10n.t('Select TSQX Diagram Theme (current: {0})', choices.find(item => item.value === current)?.label ?? current),
 	});
 	if (!picked) {
 		return;
@@ -1283,7 +1274,7 @@ async function selectDiagramTheme(settingsView: TsqxSidebarProvider): Promise<vo
 		: vscode.ConfigurationTarget.Global;
 	await config.update('theme', picked.value, target);
 	settingsView.refresh();
-	vscode.window.showInformationMessage(vscode.l10n.t('TSQX diagram theme set to "{0}".', picked.value));
+	vscode.window.showInformationMessage(vscode.l10n.t('TSQX diagram theme set to "{0}".', picked.label));
 
 	const editor = vscode.window.activeTextEditor;
 	if (editor && isTsqxFile(editor.document)) {

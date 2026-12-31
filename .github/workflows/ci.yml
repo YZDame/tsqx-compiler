@@ -80,6 +80,17 @@ jobs:
       - name: Run extension tests
         run: xvfb-run -a npm run test:extension
 
+      - name: Package preview for local review
+        if: github.event_name == 'pull_request'
+        run: npm run package:vsix -- --out tsqx-preview.vsix
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: tsqx-preview
+          path: tsqx-preview.vsix
+          retention-days: 14
+
   toolchain-smoke:
     name: Real TSQX → Asymptote → PDF smoke test (${{ matrix.toolchain }})
     strategy:

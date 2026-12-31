@@ -1,3 +1,4 @@
+import { canvasBackground } from './canvas';
 import * as crypto from 'crypto';
 import * as path from 'path';
 import * as vscode from 'vscode';
@@ -334,11 +335,6 @@ export class PreviewManager implements vscode.Disposable {
   }
 }
 
-function canvasBackground(): string {
-  const value = vscode.workspace.getConfiguration('tsqx').get<string>('canvasBackground');
-  return value === 'black' || value === 'transparent' ? value : 'white';
-}
-
 function previewHtml(
   webview: vscode.Webview,
   svgPath: string | undefined,
@@ -374,7 +370,8 @@ function previewHtml(
     .check-detail { font-family: var(--vscode-editor-font-family, monospace); opacity: .85; }
     .check-hint { opacity: .85; }
     .check-note { font-size: 10px; opacity: .75; margin-top: 2px; border-top: 1px dashed var(--vscode-panel-border); padding-top: 3px; }
-    #viewport { grid-row: 1; isolation: isolate; background: var(--paper); overflow: auto; padding: 24px; text-align: center; }
+    #viewport { grid-row: 1; background: var(--vscode-editor-background); overflow: auto; padding: 24px; text-align: center; }
+    #paper { display: inline-block; vertical-align: top; width: 100%; line-height: 0; isolation: isolate; background: var(--paper); }
     #figure { display: ${svgUri ? 'inline-block' : 'none'}; width: 100%; max-width: none; height: auto; background: transparent; }
     #instantHost { display: none; margin: 0 auto; background: transparent; }
     body[data-paper="white"] { --paper: #fff; }
@@ -419,8 +416,10 @@ function previewHtml(
   <div id="checksBanner" role="region" aria-live="polite"></div>
   <div id="viewport" tabindex="0" aria-keyshortcuts="M C" aria-label="${escapeHtml(i18n.viewportAriaLabel)}">
     <div id="error"></div>
+    <div id="paper">
     <div id="instantHost"></div>
     <img id="figure" src="${svgUri}" alt="${escapeHtml(i18n.figureAlt)}">
+    </div>
   </div>
   <div id="inspector" role="region" aria-live="polite"></div>
   <script nonce="${nonce}">
@@ -878,8 +877,8 @@ function previewHtml(
     }
     function applyZoom() {
       const w = (zoom * 100) + '%';
-      image.style.width = w;
-      instantHost.style.width = w;
+      document.getElementById('paper').style.width = w;
+      instantHost.style.width = '100%';
       persist();
     }
     function setZoom(next, x, y) {

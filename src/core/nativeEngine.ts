@@ -1,3 +1,11 @@
+import {
+  buildRemediationHint,
+  DEFAULT_GEOMETRY_TOLERANCES,
+  describeCheckCondition,
+  detectCoincidentNamedPoints,
+  type ConstraintCheckReport,
+  type DegeneracyFinding,
+} from './constraints.js';
 import { buildDependencyGraph, getTransitiveDependents } from './dependency.js';
 import { classifyEvalError, createAssertionDiagnostic, createSyntaxDiagnostic } from './diagnostics.js';
 import {
@@ -23,15 +31,17 @@ import {
   type ParsedSpecialStatement,
   type ParsedTsqxDocument,
 } from './transpiler.js';
-import type {
-  CoreDiagnostic,
-  DependencyGraph,
-  GlyphProvider,
-  LabelEditReadOnlyReason,
-  NativeIntersectionRecord,
-  NativeSceneLayout,
-  PointEditReadOnlyReason,
-  SourceSpan,
+import {
+  DIAGNOSTIC_CODES,
+  type CoreDiagnostic,
+  type DegeneracyKind,
+  type DependencyGraph,
+  type GlyphProvider,
+  type LabelEditReadOnlyReason,
+  type NativeIntersectionRecord,
+  type NativeSceneLayout,
+  type PointEditReadOnlyReason,
+  type SourceSpan,
 } from './types.js';
 
 export { NAMED_COLORS, parseSizeToPt, semanticPens, type PenValue };
@@ -161,6 +171,8 @@ export interface NativeEvaluateResult {
   readonly syntaxError?: { line: number; message: string };
   readonly assertions: readonly NativeAssertionFailure[];
   readonly passedAssertions?: readonly NativeAssertionResult[];
+  readonly checks?: readonly ConstraintCheckReport[];
+  readonly degeneracies?: readonly DegeneracyFinding[];
   readonly diagnostics: readonly CoreDiagnostic[];
   readonly dependencies?: DependencyGraph;
   readonly scene?: NativeScene;
@@ -220,42 +232,75 @@ const unitPt = (a: Pair2D): Pair2D => {
 const dirDeg = (deg: number): Pair2D => pt(Math.cos(deg * RAD), Math.sin(deg * RAD));
 const rot90 = (a: Pair2D): Pair2D => pt(-a.y, a.x);
 
-function circumcenter(A: Pair2D, B: Pair2D, C: Pair2D): Pair2D {
+type GeometryWarnFn = (kind: DegeneracyKind, message: string, metric: number, threshold: number) => void;
+
+function circumcenter(A: Pair2D, B: Pair2D, C: Pair2D, onWarn?: GeometryWarnFn): Pair2D {
   const u = sub(B, A);
   const v = sub(C, A);
+  const area2 = Math.abs(cross2(u, v));
   const det = 2 * cross2(u, v);
-  if (Math.abs(det) < 1e-14) {
+  if (Math.abs(det) < DEFAULT_GEOMETRY_TOLERANCES.hardCollinearDet) {
     throw new Error('Collinear points have no finite circumcenter');
+  }
+  const scale = Math.max(abs2(u), abs2(v), abs2(sub(C, B)), 1e-6);
+  const ratio = area2 / (scale * scale);
+  if (onWarn && ratio < DEFAULT_GEOMETRY_TOLERANCES.nearCollinearAreaRatio) {
+    onWarn(
+      'collinear-points',
+      `Points are nearly collinear (area ratio ${ratio.toExponential(2)} < ${DEFAULT_GEOMETRY_TOLERANCES.nearCollinearAreaRatio}); circumcenter may be numerically unstable.`,
+      ratio,
+      DEFAULT_GEOMETRY_TOLERANCES.nearCollinearAreaRatio
+    );
   }
   const u2 = dot2(u, u);
   const v2 = dot2(v, v);
   return add(A, pt((v.y * u2 - u.y * v2) / det, (u.x * v2 - v.x * u2) / det));
 }
 
-function incenter(A: Pair2D, B: Pair2D, C: Pair2D): Pair2D {
+function incenter(A: Pair2D, B: Pair2D, C: Pair2D, onWarn?: GeometryWarnFn): Pair2D {
   const a = abs2(sub(B, C));
   const b = abs2(sub(C, A));
   const c = abs2(sub(A, B));
   const s = a + b + c;
-  if (s < 1e-14) {
+  if (s < DEFAULT_GEOMETRY_TOLERANCES.hardCollinearDet) {
     throw new Error('Degenerate triangle: coincident points have no finite incenter');
+  }
+  const scale = Math.max(a, b, c, 1e-6);
+  const ratio = Math.abs(cross2(sub(B, A), sub(C, A))) / (scale * scale);
+  if (onWarn && ratio < DEFAULT_GEOMETRY_TOLERANCES.nearCollinearAreaRatio) {
+    onWarn(
+      'collinear-points',
+      `Triangle vertices are nearly collinear (area ratio ${ratio.toExponential(2)} < ${DEFAULT_GEOMETRY_TOLERANCES.nearCollinearAreaRatio}).`,
+      ratio,
+      DEFAULT_GEOMETRY_TOLERANCES.nearCollinearAreaRatio
+    );
   }
   return pt((a * A.x + b * B.x + c * C.x) / s, (a * A.y + b * B.y + c * C.y) / s);
 }
 
-function excenter(A: Pair2D, B: Pair2D, C: Pair2D): Pair2D {
+function excenter(A: Pair2D, B: Pair2D, C: Pair2D, onWarn?: GeometryWarnFn): Pair2D {
   const a = abs2(sub(B, C));
   const b = abs2(sub(C, A));
   const c = abs2(sub(A, B));
   const s = -a + b + c;
-  if (Math.abs(s) < 1e-14) {
+  if (Math.abs(s) < DEFAULT_GEOMETRY_TOLERANCES.hardCollinearDet) {
     throw new Error('Degenerate triangle: collinear points have no finite excenter');
+  }
+  const scale = Math.max(a, b, c, 1e-6);
+  const ratio = Math.abs(cross2(sub(B, A), sub(C, A))) / (scale * scale);
+  if (onWarn && ratio < DEFAULT_GEOMETRY_TOLERANCES.nearCollinearAreaRatio) {
+    onWarn(
+      'collinear-points',
+      `Triangle vertices are nearly collinear (area ratio ${ratio.toExponential(2)} < ${DEFAULT_GEOMETRY_TOLERANCES.nearCollinearAreaRatio}); excenter may be numerically unstable.`,
+      ratio,
+      DEFAULT_GEOMETRY_TOLERANCES.nearCollinearAreaRatio
+    );
   }
   return pt((-a * A.x + b * B.x + c * C.x) / s, (-a * A.y + b * B.y + c * C.y) / s);
 }
 
-function orthocenter(A: Pair2D, B: Pair2D, C: Pair2D): Pair2D {
-  const O = circumcenter(A, B, C);
+function orthocenter(A: Pair2D, B: Pair2D, C: Pair2D, onWarn?: GeometryWarnFn): Pair2D {
+  const O = circumcenter(A, B, C, onWarn);
   return sub(add(add(A, B), C), scalePt(2, O));
 }
 
@@ -263,8 +308,17 @@ function centroid(A: Pair2D, B: Pair2D, C: Pair2D): Pair2D {
   return pt((A.x + B.x + C.x) / 3, (A.y + B.y + C.y) / 3);
 }
 
-function foot(P: Pair2D, A: Pair2D, B: Pair2D): Pair2D {
+function foot(P: Pair2D, A: Pair2D, B: Pair2D, onWarn?: GeometryWarnFn): Pair2D {
   const ab = sub(B, A);
+  const len = abs2(ab);
+  if (len < DEFAULT_GEOMETRY_TOLERANCES.nearZeroLength) {
+    onWarn?.(
+      'zero-length',
+      `Reference segment for foot() is zero or nearly zero length (${len.toExponential(2)} < ${DEFAULT_GEOMETRY_TOLERANCES.nearZeroLength}).`,
+      len,
+      DEFAULT_GEOMETRY_TOLERANCES.nearZeroLength
+    );
+  }
   const denom = dot2(ab, ab);
   if (denom < 1e-18) {
     return A;
@@ -273,12 +327,26 @@ function foot(P: Pair2D, A: Pair2D, B: Pair2D): Pair2D {
   return add(A, scalePt(t, ab));
 }
 
-function extension(A: Pair2D, B: Pair2D, C: Pair2D, D: Pair2D): Pair2D {
+function extension(A: Pair2D, B: Pair2D, C: Pair2D, D: Pair2D, onWarn?: GeometryWarnFn): Pair2D {
   const r = sub(B, A);
   const s = sub(D, C);
+  const lenR = abs2(r);
+  const lenS = abs2(s);
+  if (lenR < DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate || lenS < DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate) {
+    throw new Error('Degenerate line in extension(): zero-length defining segment');
+  }
   const denom = cross2(r, s);
-  if (Math.abs(denom) < 1e-14) {
+  const sinAngle = Math.abs(denom) / (lenR * lenS);
+  if (Math.abs(denom) < DEFAULT_GEOMETRY_TOLERANCES.hardCollinearDet) {
     throw new Error('Parallel lines have no finite intersection');
+  }
+  if (onWarn && sinAngle < DEFAULT_GEOMETRY_TOLERANCES.nearParallelSin) {
+    onWarn(
+      'parallel-lines',
+      `Lines in extension() are nearly parallel (|sin(θ)| = ${sinAngle.toExponential(2)} < ${DEFAULT_GEOMETRY_TOLERANCES.nearParallelSin}); intersection may be unstable.`,
+      sinAngle,
+      DEFAULT_GEOMETRY_TOLERANCES.nearParallelSin
+    );
   }
   const t = cross2(sub(C, A), s) / denom;
   return add(A, scalePt(t, r));
@@ -312,7 +380,16 @@ function rotateTransform(deg: number, center: Pair2D = pt(0, 0)): Affine2D {
   };
 }
 
-function reflectTransform(A: Pair2D, B: Pair2D): Affine2D {
+function reflectTransform(A: Pair2D, B: Pair2D, onWarn?: GeometryWarnFn): Affine2D {
+  const len = abs2(sub(B, A));
+  if (len < DEFAULT_GEOMETRY_TOLERANCES.nearZeroLength) {
+    onWarn?.(
+      'zero-length',
+      `Reflection/projection axis segment is zero or nearly zero length (${len.toExponential(2)} < ${DEFAULT_GEOMETRY_TOLERANCES.nearZeroLength}).`,
+      len,
+      DEFAULT_GEOMETRY_TOLERANCES.nearZeroLength
+    );
+  }
   const u = unitPt(sub(B, A));
   const a = 2 * u.x * u.x - 1;
   const b = 2 * u.x * u.y;
@@ -361,12 +438,24 @@ function applyTransformToPath(m: Affine2D, pathVal: PathValue): PathValue {
   };
 }
 
-function intersectSegmentSegment(A: Pair2D, B: Pair2D, C: Pair2D, D: Pair2D): Pair2D[] {
+function intersectSegmentSegment(A: Pair2D, B: Pair2D, C: Pair2D, D: Pair2D, onWarn?: GeometryWarnFn): Pair2D[] {
   const r = sub(B, A);
   const s = sub(D, C);
   const denom = cross2(r, s);
-  if (Math.abs(denom) < 1e-12) {
+  const lenProduct = abs2(r) * abs2(s);
+  if (Math.abs(denom) < DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate) {
     return [];
+  }
+  if (onWarn && lenProduct > 1e-18) {
+    const sinAngle = Math.abs(denom) / lenProduct;
+    if (sinAngle < DEFAULT_GEOMETRY_TOLERANCES.nearParallelSin) {
+      onWarn(
+        'parallel-lines',
+        `Segments are nearly parallel (|sin(θ)| = ${sinAngle.toExponential(2)} < ${DEFAULT_GEOMETRY_TOLERANCES.nearParallelSin}).`,
+        sinAngle,
+        DEFAULT_GEOMETRY_TOLERANCES.nearParallelSin
+      );
+    }
   }
   const ca = sub(C, A);
   const t = cross2(ca, s) / denom;
@@ -377,7 +466,14 @@ function intersectSegmentSegment(A: Pair2D, B: Pair2D, C: Pair2D, D: Pair2D): Pa
   return [];
 }
 
-function intersectSegmentCircle(A: Pair2D, B: Pair2D, center: Pair2D, radius: number, infiniteLine = false): Pair2D[] {
+function intersectSegmentCircle(
+  A: Pair2D,
+  B: Pair2D,
+  center: Pair2D,
+  radius: number,
+  infiniteLine = false,
+  onWarn?: GeometryWarnFn
+): Pair2D[] {
   const d = sub(B, A);
   const f = sub(A, center);
   const a = dot2(d, d);
@@ -391,6 +487,15 @@ function intersectSegmentCircle(A: Pair2D, B: Pair2D, center: Pair2D, radius: nu
     return [];
   }
   const root = Math.sqrt(Math.max(0, disc));
+  const halfDiscNorm = root / (2 * Math.sqrt(a) * Math.max(radius, 1));
+  if (onWarn && halfDiscNorm < DEFAULT_GEOMETRY_TOLERANCES.nearTangentRatio) {
+    onWarn(
+      'tangency-small-discriminant',
+      `Line-circle intersection is tangent or near-tangent (h/max(r,1) = ${halfDiscNorm.toExponential(2)} < ${DEFAULT_GEOMETRY_TOLERANCES.nearTangentRatio}).`,
+      halfDiscNorm,
+      DEFAULT_GEOMETRY_TOLERANCES.nearTangentRatio
+    );
+  }
   const ts = root < 1e-11 ? [-b / (2 * a)] : [(-b - root) / (2 * a), (-b + root) / (2 * a)];
   const hits: Pair2D[] = [];
   for (const t of ts) {
@@ -401,15 +506,30 @@ function intersectSegmentCircle(A: Pair2D, B: Pair2D, center: Pair2D, radius: nu
   return hits;
 }
 
-function intersectCircleCircle(c1: Pair2D, r1: number, c2: Pair2D, r2: number): Pair2D[] {
+function intersectCircleCircle(
+  c1: Pair2D,
+  r1: number,
+  c2: Pair2D,
+  r2: number,
+  onWarn?: GeometryWarnFn
+): Pair2D[] {
   const diff = sub(c2, c1);
   const d = abs2(diff);
-  if (d < 1e-12 || d > r1 + r2 + 1e-9 || d < Math.abs(r1 - r2) - 1e-9) {
+  if (d < DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate || d > r1 + r2 + 1e-9 || d < Math.abs(r1 - r2) - 1e-9) {
     return [];
   }
   const a = (r1 * r1 - r2 * r2 + d * d) / (2 * d);
   const hSq = Math.max(0, r1 * r1 - a * a);
   const h = Math.sqrt(hSq);
+  const hNorm = h / Math.max(r1, r2, 1);
+  if (onWarn && hNorm < DEFAULT_GEOMETRY_TOLERANCES.nearTangentRatio) {
+    onWarn(
+      'tangency-small-discriminant',
+      `Circle-circle intersection is tangent or near-tangent (h/max(r1,r2,1) = ${hNorm.toExponential(2)} < ${DEFAULT_GEOMETRY_TOLERANCES.nearTangentRatio}).`,
+      hNorm,
+      DEFAULT_GEOMETRY_TOLERANCES.nearTangentRatio
+    );
+  }
   const u = scalePt(1 / d, diff);
   const mid = add(c1, scalePt(a, u));
   if (h < 1e-10) {
@@ -440,24 +560,24 @@ function pathSegments(prim: PolyPath): Array<[Pair2D, Pair2D]> {
   return segs;
 }
 
-function intersectPaths(p: PathValue, q: PathValue): Pair2D[] {
+function intersectPaths(p: PathValue, q: PathValue, onWarn?: GeometryWarnFn): Pair2D[] {
   const hits: Pair2D[] = [];
   for (const a of p.primitives) {
     for (const b of q.primitives) {
       if (a.kind === 'circle' && b.kind === 'circle') {
-        hits.push(...intersectCircleCircle(a.center, a.radius, b.center, b.radius));
+        hits.push(...intersectCircleCircle(a.center, a.radius, b.center, b.radius, onWarn));
       } else if (a.kind === 'circle' && b.kind === 'poly') {
         for (const [s1, s2] of pathSegments(b)) {
-          hits.push(...intersectSegmentCircle(s1, s2, a.center, a.radius));
+          hits.push(...intersectSegmentCircle(s1, s2, a.center, a.radius, false, onWarn));
         }
       } else if (a.kind === 'poly' && b.kind === 'circle') {
         for (const [s1, s2] of pathSegments(a)) {
-          hits.push(...intersectSegmentCircle(s1, s2, b.center, b.radius));
+          hits.push(...intersectSegmentCircle(s1, s2, b.center, b.radius, false, onWarn));
         }
       } else if (a.kind === 'poly' && b.kind === 'poly') {
         for (const [a1, a2] of pathSegments(a)) {
           for (const [b1, b2] of pathSegments(b)) {
-            hits.push(...intersectSegmentSegment(a1, a2, b1, b2));
+            hits.push(...intersectSegmentSegment(a1, a2, b1, b2, onWarn));
           }
         }
       }
@@ -574,6 +694,9 @@ class EvalContext {
   readonly labels: NativeLabel[] = [];
   readonly assertions: NativeAssertionFailure[] = [];
   readonly passedAssertions: NativeAssertionResult[] = [];
+  readonly checkReports: ConstraintCheckReport[] = [];
+  readonly degeneracies: DegeneracyFinding[] = [];
+  private readonly degeneracyKeys = new Set<string>();
   readonly shapeLineCounts = new Map<number, number>();
   readonly dotCounts = new Map<string, number>();
   readonly labelCounts = new Map<string, number>();
@@ -583,6 +706,75 @@ class EvalContext {
   readonly drawByLine = new Map<number, ParsedDrawStatement>();
   readonly specialByLine = new Map<number, ParsedSpecialStatement>();
   readonly rawByLine = new Map<number, ParsedRawStatement>();
+
+  recordWarning(
+    kind: DegeneracyKind,
+    sourceLine: number,
+    message: string,
+    metric?: number,
+    threshold?: number,
+    relatedPoints?: readonly string[]
+  ): void {
+    const key = `${kind}:L${sourceLine}`;
+    if (this.degeneracyKeys.has(key)) {
+      return;
+    }
+    this.degeneracyKeys.add(key);
+    const rawStmt = this.rawByLine.get(sourceLine);
+    const ptStmt = this.pointByLine.get(sourceLine);
+    const drawStmt = this.drawByLine.get(sourceLine);
+    this.degeneracies.push({
+      kind,
+      severity: 'warning',
+      code: DIAGNOSTIC_CODES.EVAL_NEAR_DEGENERATE,
+      line: sourceLine,
+      span: rawStmt?.codeSpan ?? ptStmt?.codeSpan ?? drawStmt?.codeSpan,
+      message,
+      metric,
+      threshold,
+      relatedPoints,
+      remediationHint: buildRemediationHint(kind, sourceLine),
+    });
+  }
+
+  warnFn(sourceLine: number): GeometryWarnFn {
+    return (kind, message, metric, threshold) => {
+      this.recordWarning(kind, sourceLine, message, metric, threshold);
+    };
+  }
+
+  recordCheck(
+    sourceLine: number,
+    check: string,
+    label: string,
+    passed: boolean,
+    degenerate: boolean,
+    tolerance: number,
+    message: string,
+    residual?: number
+  ): void {
+    const rawStmt = this.rawByLine.get(sourceLine);
+    this.checkReports.push({
+      id: `check:L${sourceLine}:${this.checkReports.length}`,
+      line: sourceLine,
+      span: rawStmt?.codeSpan,
+      check,
+      label,
+      passed,
+      degenerate,
+      residual,
+      tolerance,
+      condition: describeCheckCondition(check),
+      message,
+      verificationKind: 'numerical',
+      remediationHint: passed ? undefined : buildRemediationHint(check, sourceLine),
+    });
+    if (passed) {
+      this.passedAssertions.push({ line: sourceLine, check, message: label, passed: true });
+    } else {
+      this.assertions.push({ line: sourceLine, check, message });
+    }
+  }
 
   recordIntersection(
     sourceLine: number,
@@ -780,20 +972,20 @@ class EvalContext {
         return { kind: 'pair', x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
       }
       case 'circumcenter': {
-        const p = circumcenter(this.asPair(args[0]), this.asPair(args[1]), this.asPair(args[2]));
+        const p = circumcenter(this.asPair(args[0]), this.asPair(args[1]), this.asPair(args[2]), this.warnFn(sourceLine));
         return { kind: 'pair', x: p.x, y: p.y };
       }
       case 'incenter': {
-        const p = incenter(this.asPair(args[0]), this.asPair(args[1]), this.asPair(args[2]));
+        const p = incenter(this.asPair(args[0]), this.asPair(args[1]), this.asPair(args[2]), this.warnFn(sourceLine));
         return { kind: 'pair', x: p.x, y: p.y };
       }
       case 'excenter': {
-        const p = excenter(this.asPair(args[0]), this.asPair(args[1]), this.asPair(args[2]));
+        const p = excenter(this.asPair(args[0]), this.asPair(args[1]), this.asPair(args[2]), this.warnFn(sourceLine));
         return { kind: 'pair', x: p.x, y: p.y };
       }
       case 'orthocenter':
       case 'orthocentercenter': {
-        const p = orthocenter(this.asPair(args[0]), this.asPair(args[1]), this.asPair(args[2]));
+        const p = orthocenter(this.asPair(args[0]), this.asPair(args[1]), this.asPair(args[2]), this.warnFn(sourceLine));
         return { kind: 'pair', x: p.x, y: p.y };
       }
       case 'centroid': {
@@ -801,24 +993,31 @@ class EvalContext {
         return { kind: 'pair', x: p.x, y: p.y };
       }
       case 'foot': {
-        const p = foot(this.asPair(args[0]), this.asPair(args[1]), this.asPair(args[2]));
+        const p = foot(this.asPair(args[0]), this.asPair(args[1]), this.asPair(args[2]), this.warnFn(sourceLine));
         return { kind: 'pair', x: p.x, y: p.y };
       }
       case 'extension': {
-        const p = extension(this.asPair(args[0]), this.asPair(args[1]), this.asPair(args[2]), this.asPair(args[3]));
+        const p = extension(
+          this.asPair(args[0]),
+          this.asPair(args[1]),
+          this.asPair(args[2]),
+          this.asPair(args[3]),
+          this.warnFn(sourceLine)
+        );
         return { kind: 'pair', x: p.x, y: p.y };
       }
       case 'circumcircle': {
         const A = this.asPair(args[0]);
-        const O = circumcenter(A, this.asPair(args[1]), this.asPair(args[2]));
+        const O = circumcenter(A, this.asPair(args[1]), this.asPair(args[2]), this.warnFn(sourceLine));
         return { kind: 'path', primitives: [{ kind: 'circle', center: O, radius: abs2(sub(A, O)) }] };
       }
       case 'incircle': {
         const A = this.asPair(args[0]);
         const B = this.asPair(args[1]);
         const C = this.asPair(args[2]);
-        const I = incenter(A, B, C);
-        const r = abs2(sub(I, foot(I, B, C)));
+        const warn = this.warnFn(sourceLine);
+        const I = incenter(A, B, C, warn);
+        const r = abs2(sub(I, foot(I, B, C, warn)));
         return { kind: 'path', primitives: [{ kind: 'circle', center: I, radius: r }] };
       }
       case 'CP': {
@@ -857,7 +1056,7 @@ class EvalContext {
       }
       case 'IP':
       case 'OP': {
-        const hits = intersectPaths(this.asPath(args[0]), this.asPath(args[1]));
+        const hits = intersectPaths(this.asPath(args[0]), this.asPath(args[1]), this.warnFn(sourceLine));
         const idx = fn === 'IP' ? 0 : 1;
         if (!hits[idx]) {
           throw new Error(`${fn}: insufficient path intersections (found ${hits.length})`);
@@ -872,13 +1071,13 @@ class EvalContext {
       }
       case 'projection': {
         // Orthogonal projection is the average of identity and reflection.
-        const m = reflectTransform(this.asPair(args[0]), this.asPair(args[1]));
+        const m = reflectTransform(this.asPair(args[0]), this.asPair(args[1]), this.warnFn(sourceLine));
         return { kind: 'transform', m: {
           a: (1 + m.a) / 2, b: m.b / 2, c: m.c / 2, d: (1 + m.d) / 2, tx: m.tx / 2, ty: m.ty / 2,
         } };
       }
       case 'reflect': {
-        return { kind: 'transform', m: reflectTransform(this.asPair(args[0]), this.asPair(args[1])) };
+        return { kind: 'transform', m: reflectTransform(this.asPair(args[0]), this.asPair(args[1]), this.warnFn(sourceLine)) };
       }
       case 'shift': {
         const v = args.length === 2
@@ -891,7 +1090,7 @@ class EvalContext {
       }
       // --- ldgeo.asy olympiad helpers ---
       case 'other': {
-        const hits = intersectPaths(this.asPath(args[0]), this.asPath(args[1]));
+        const hits = intersectPaths(this.asPath(args[0]), this.asPath(args[1]), this.warnFn(sourceLine));
         const X = this.asPair(args[2]);
         if (hits.length === 0) {
           throw new Error('ldgeo.other: paths do not intersect');
@@ -917,13 +1116,13 @@ class EvalContext {
         const curve = this.asPath(args[0]);
         const A = this.asPair(args[1]);
         const B = this.asPair(args[2]);
-        if (abs2(sub(B, A)) <= 1e-12) {
+        if (abs2(sub(B, A)) <= DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate) {
           throw new Error('ldgeo.otherPt: degenerate line A == B');
         }
         const first = curve.primitives[0];
         let hits: Pair2D[];
         if (curve.primitives.length === 1 && first?.kind === 'circle') {
-          hits = intersectSegmentCircle(A, B, first.center, first.radius, true);
+          hits = intersectSegmentCircle(A, B, first.center, first.radius, true, this.warnFn(sourceLine));
         } else {
           const u = unitPt(sub(B, A));
           const span = 1e4;
@@ -931,7 +1130,7 @@ class EvalContext {
             kind: 'path',
             primitives: [{ kind: 'poly', points: [sub(A, scalePt(span, u)), add(A, scalePt(span, u))], closed: false }],
           };
-          hits = intersectPaths(curve, ray);
+          hits = intersectPaths(curve, ray, this.warnFn(sourceLine));
         }
         if (hits.length === 0) {
           throw new Error('ldgeo.otherPt: line does not intersect curve');
@@ -957,6 +1156,9 @@ class EvalContext {
         const P = this.asPair(args[0]);
         const A = this.asPair(args[1]);
         const B = this.asPair(args[2]);
+        if (abs2(sub(B, A)) <= DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate) {
+          throw new Error('ldgeo.perpPt: degenerate reference line');
+        }
         const res = add(P, rot90(unitPt(sub(B, A))));
         return { kind: 'pair', x: res.x, y: res.y };
       }
@@ -964,6 +1166,9 @@ class EvalContext {
         const P = this.asPair(args[0]);
         const A = this.asPair(args[1]);
         const B = this.asPair(args[2]);
+        if (abs2(sub(B, A)) <= DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate) {
+          throw new Error('ldgeo.paraPt: degenerate reference line');
+        }
         const res = add(P, unitPt(sub(B, A)));
         return { kind: 'pair', x: res.x, y: res.y };
       }
@@ -972,6 +1177,9 @@ class EvalContext {
         const B = this.asPair(args[1]);
         const C = this.asPair(args[2]);
         const s = add(unitPt(sub(A, B)), unitPt(sub(C, B)));
+        if (abs2(s) <= 1e-10) {
+          throw new Error('ldgeo.bisectorPt: straight angle has ambiguous internal bisector');
+        }
         const res = add(B, unitPt(s));
         return { kind: 'pair', x: res.x, y: res.y };
       }
@@ -980,6 +1188,9 @@ class EvalContext {
         const B = this.asPair(args[1]);
         const C = this.asPair(args[2]);
         const d = sub(unitPt(sub(A, B)), unitPt(sub(C, B)));
+        if (abs2(d) <= 1e-10) {
+          throw new Error('ldgeo.extBisectorPt: zero angle has ambiguous external bisector');
+        }
         const res = add(B, unitPt(d));
         return { kind: 'pair', x: res.x, y: res.y };
       }
@@ -988,7 +1199,23 @@ class EvalContext {
         const O = this.asPair(args[1]);
         const r = this.asReal(args[2]);
         const branch = args[3] ? Math.round(this.asReal(args[3])) : 1;
+        if (r <= DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate) {
+          throw new Error('ldgeo.tangentPtR: radius must be positive');
+        }
         const d = abs2(sub(P, O));
+        if (d < r - 1e-9) {
+          throw new Error('ldgeo.tangentPtR: point P lies inside circle');
+        }
+        const tangencyRatio = Math.abs(d - r) / Math.max(r, 1);
+        if (tangencyRatio < 1e-2) {
+          this.recordWarning(
+            'tangency-small-discriminant',
+            sourceLine,
+            `Point is on or very close to the circle in tangentPtR() (|d - r|/max(r,1) = ${tangencyRatio.toExponential(2)} < 0.01).`,
+            tangencyRatio,
+            1e-2
+          );
+        }
         if (d <= r + 1e-9) {
           return { kind: 'pair', x: P.x, y: P.y };
         }
@@ -1017,8 +1244,13 @@ class EvalContext {
         const A = this.asPair(args[0]);
         const B = this.asPair(args[1]);
         const C = this.asPair(args[2]);
+        const d1 = abs2(sub(A, B));
+        const d2 = abs2(sub(C, B));
+        if (d1 <= DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate || d2 <= DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate) {
+          throw new Error('ldgeo.rightanglemark: degenerate angle');
+        }
         const s = args[3] ? this.asReal(args[3]) : 0.14;
-        const sz = Math.min(s, 0.45 * Math.min(abs2(sub(A, B)), abs2(sub(C, B))));
+        const sz = Math.min(s, 0.45 * Math.min(d1, d2));
         const u = scalePt(sz, unitPt(sub(A, B)));
         const v = scalePt(sz, unitPt(sub(C, B)));
         return {
@@ -1030,8 +1262,13 @@ class EvalContext {
         const A = this.asPair(args[0]);
         const B = this.asPair(args[1]);
         const C = this.asPair(args[2]);
+        const d1 = abs2(sub(A, B));
+        const d2 = abs2(sub(C, B));
+        if (d1 <= DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate || d2 <= DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate) {
+          throw new Error('ldgeo.anglemark: degenerate angle');
+        }
         const r = args[3] ? this.asReal(args[3]) : 0.18;
-        const rad = Math.min(r, 0.45 * Math.min(abs2(sub(A, B)), abs2(sub(C, B))));
+        const rad = Math.min(r, 0.45 * Math.min(d1, d2));
         const a1 = Math.atan2(A.y - B.y, A.x - B.x) * DEG;
         const a2 = Math.atan2(C.y - B.y, C.x - B.x) * DEG;
         let diff = (a2 - a1) % 360;
@@ -1046,6 +1283,9 @@ class EvalContext {
       case 'pathtick': {
         const A = this.asPair(args[0]);
         const B = this.asPair(args[1]);
+        if (abs2(sub(B, A)) <= DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate) {
+          throw new Error('ldgeo.pathtick: degenerate segment');
+        }
         const n = args[2] ? Math.max(1, Math.round(this.asReal(args[2]))) : 1;
         const len = args[3] ? this.asReal(args[3]) : 0.07;
         const gap = args[4] ? this.asReal(args[4]) : 0.035;
@@ -1071,8 +1311,18 @@ class EvalContext {
         const r2 = this.asReal(args[3]);
         const halfLen = args[4] ? this.asReal(args[4]) : 1.6;
         const d = abs2(sub(O2, O1));
-        if (d < 1e-12) {
+        if (d < DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate) {
           throw new Error('Degenerate radical axis: concentric circles have identical centers');
+        }
+        const ratio = d / Math.max(r1, r2, 1);
+        if (ratio < DEFAULT_GEOMETRY_TOLERANCES.nearConcentricRatio) {
+          this.recordWarning(
+            'concentric-circles',
+            sourceLine,
+            `Circles in radicalAxis() are nearly concentric (d/max(r1,r2,1) = ${ratio.toExponential(2)} < ${DEFAULT_GEOMETRY_TOLERANCES.nearConcentricRatio}).`,
+            ratio,
+            DEFAULT_GEOMETRY_TOLERANCES.nearConcentricRatio
+          );
         }
         const u = scalePt(1 / d, sub(O2, O1));
         const x = (d * d + r1 * r1 - r2 * r2) / (2 * d);
@@ -1125,17 +1375,23 @@ class EvalContext {
         const C = this.asPair(args[2]);
         const D = this.asPair(args[3]);
         const msg = getMsg(4);
-        const tol = getTol(5, 1e-6);
-        if (abs2(sub(B, A)) <= 1e-12 || abs2(sub(D, C)) <= 1e-12) {
-          this.assertions.push({ line: sourceLine, check: name, message: `check_perp degenerate: ${msg}` });
+        const tol = getTol(5, DEFAULT_GEOMETRY_TOLERANCES.checkDefault);
+        if (abs2(sub(B, A)) <= DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate || abs2(sub(D, C)) <= DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate) {
+          this.recordCheck(sourceLine, name, msg, false, true, tol, `check_perp degenerate: ${msg}`);
           return;
         }
         const err = Math.abs(dot2(unitPt(sub(B, A)), unitPt(sub(D, C))));
-        if (err >= tol) {
-          this.assertions.push({ line: sourceLine, check: name, message: `check_perp failed (${err.toExponential(2)}): ${msg}` });
-        } else {
-          this.passedAssertions.push({ line: sourceLine, check: name, message: msg, passed: true });
-        }
+        const passed = err < tol;
+        this.recordCheck(
+          sourceLine,
+          name,
+          msg,
+          passed,
+          false,
+          tol,
+          passed ? msg : `check_perp failed (${err.toExponential(2)}): ${msg}`,
+          err
+        );
         return;
       }
       case 'check_parallel': {
@@ -1144,15 +1400,25 @@ class EvalContext {
         const C = this.asPair(args[2]);
         const D = this.asPair(args[3]);
         const msg = getMsg(4);
-        const tol = getTol(5, 1e-6);
+        const tol = getTol(5, DEFAULT_GEOMETRY_TOLERANCES.checkDefault);
+        if (abs2(sub(B, A)) <= DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate || abs2(sub(D, C)) <= DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate) {
+          this.recordCheck(sourceLine, name, msg, false, true, tol, `check_parallel degenerate: ${msg}`);
+          return;
+        }
         const u = unitPt(sub(B, A));
         const v = unitPt(sub(D, C));
         const err = Math.abs(cross2(u, v));
-        if (err >= tol) {
-          this.assertions.push({ line: sourceLine, check: name, message: `check_parallel failed (${err.toExponential(2)}): ${msg}` });
-        } else {
-          this.passedAssertions.push({ line: sourceLine, check: name, message: msg, passed: true });
-        }
+        const passed = err < tol;
+        this.recordCheck(
+          sourceLine,
+          name,
+          msg,
+          passed,
+          false,
+          tol,
+          passed ? msg : `check_parallel failed (${err.toExponential(2)}): ${msg}`,
+          err
+        );
         return;
       }
       case 'check_collinear': {
@@ -1160,14 +1426,20 @@ class EvalContext {
         const B = this.asPair(args[1]);
         const C = this.asPair(args[2]);
         const msg = getMsg(3);
-        const tol = getTol(4, 1e-6);
+        const tol = getTol(4, DEFAULT_GEOMETRY_TOLERANCES.checkDefault);
         const scale = Math.max(abs2(sub(B, A)), abs2(sub(C, A)), abs2(sub(C, B)), 1);
         const err = Math.abs(cross2(sub(B, A), sub(C, A))) / (scale * scale);
-        if (err >= tol) {
-          this.assertions.push({ line: sourceLine, check: name, message: `check_collinear failed (${err.toExponential(2)}): ${msg}` });
-        } else {
-          this.passedAssertions.push({ line: sourceLine, check: name, message: msg, passed: true });
-        }
+        const passed = err < tol;
+        this.recordCheck(
+          sourceLine,
+          name,
+          msg,
+          passed,
+          false,
+          tol,
+          passed ? msg : `check_collinear failed (${err.toExponential(2)}): ${msg}`,
+          err
+        );
         return;
       }
       case 'check_on_circle': {
@@ -1175,14 +1447,29 @@ class EvalContext {
         const O = this.asPair(args[1]);
         const A = this.asPair(args[2]);
         const msg = getMsg(3);
-        const tol = getTol(4, 1e-6);
+        const tol = getTol(4, DEFAULT_GEOMETRY_TOLERANCES.checkDefault);
         const r = abs2(sub(A, O));
-        const err = Math.abs(abs2(sub(P, O)) - r) / Math.max(r, 1);
-        if (err >= tol) {
-          this.assertions.push({ line: sourceLine, check: name, message: `check_on_circle failed (${err.toExponential(2)}): ${msg}` });
-        } else {
-          this.passedAssertions.push({ line: sourceLine, check: name, message: msg, passed: true });
+        if (r <= DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate) {
+          this.recordWarning(
+            'zero-length',
+            sourceLine,
+            `Reference circle radius in check_on_circle() is zero (${r.toExponential(2)}).`,
+            r,
+            DEFAULT_GEOMETRY_TOLERANCES.hardDegenerate
+          );
         }
+        const err = Math.abs(abs2(sub(P, O)) - r) / Math.max(r, 1);
+        const passed = err < tol;
+        this.recordCheck(
+          sourceLine,
+          name,
+          msg,
+          passed,
+          false,
+          tol,
+          passed ? msg : `check_on_circle failed (${err.toExponential(2)}): ${msg}`,
+          err
+        );
         return;
       }
       case 'check_cyclic': {
@@ -1191,22 +1478,28 @@ class EvalContext {
         const C = this.asPair(args[2]);
         const D = this.asPair(args[3]);
         const msg = getMsg(4);
-        const tol = getTol(5, 1e-5);
+        const tol = getTol(5, DEFAULT_GEOMETRY_TOLERANCES.checkCyclic);
         const u = sub(B, A);
         const v = sub(C, A);
         const det = 2 * cross2(u, v);
         if (Math.abs(det) <= 1e-10) {
-          this.assertions.push({ line: sourceLine, check: name, message: `check_cyclic: first three points are collinear: ${msg}` });
+          this.recordCheck(sourceLine, name, msg, false, true, tol, `check_cyclic: first three points are collinear: ${msg}`);
           return;
         }
         const O = circumcenter(A, B, C);
         const r = abs2(sub(A, O));
         const err = Math.abs(abs2(sub(D, O)) - r) / Math.max(r, 1);
-        if (err >= tol) {
-          this.assertions.push({ line: sourceLine, check: name, message: `check_cyclic failed (${err.toExponential(2)}): ${msg}` });
-        } else {
-          this.passedAssertions.push({ line: sourceLine, check: name, message: msg, passed: true });
-        }
+        const passed = err < tol;
+        this.recordCheck(
+          sourceLine,
+          name,
+          msg,
+          passed,
+          false,
+          tol,
+          passed ? msg : `check_cyclic failed (${err.toExponential(2)}): ${msg}`,
+          err
+        );
         return;
       }
       case 'check_equal_dist': {
@@ -1215,15 +1508,21 @@ class EvalContext {
         const C = this.asPair(args[2]);
         const D = this.asPair(args[3]);
         const msg = getMsg(4);
-        const tol = getTol(5, 1e-6);
+        const tol = getTol(5, DEFAULT_GEOMETRY_TOLERANCES.checkDefault);
         const d1 = abs2(sub(B, A));
         const d2 = abs2(sub(D, C));
         const err = Math.abs(d1 - d2) / Math.max(d1, d2, 1);
-        if (err >= tol) {
-          this.assertions.push({ line: sourceLine, check: name, message: `check_equal_dist failed (${err.toExponential(2)}): ${msg}` });
-        } else {
-          this.passedAssertions.push({ line: sourceLine, check: name, message: msg, passed: true });
-        }
+        const passed = err < tol;
+        this.recordCheck(
+          sourceLine,
+          name,
+          msg,
+          passed,
+          false,
+          tol,
+          passed ? msg : `check_equal_dist failed (${err.toExponential(2)}): ${msg}`,
+          err
+        );
         return;
       }
       default:
@@ -1522,6 +1821,29 @@ function executeStatement(line: string, sourceLine: number, ctx: EvalContext): v
     const exprHint = drawStmt?.expressionText ?? rawStmt?.rawCode ?? '';
     const isMark = /\b(?:rightanglemark|anglemark|pathtick)\b/.test(exprHint);
     for (const primitive of pathVal.primitives) {
+      if (primitive.kind === 'circle' && primitive.radius < DEFAULT_GEOMETRY_TOLERANCES.nearZeroLength) {
+        ctx.recordWarning(
+          'zero-length',
+          sourceLine,
+          `Circle radius is zero or nearly zero (${primitive.radius.toExponential(2)} < ${DEFAULT_GEOMETRY_TOLERANCES.nearZeroLength}).`,
+          primitive.radius,
+          DEFAULT_GEOMETRY_TOLERANCES.nearZeroLength
+        );
+      } else if (primitive.kind === 'poly' && !isMark) {
+        for (const [p0, p1] of pathSegments(primitive)) {
+          const segLen = abs2(sub(p1, p0));
+          if (segLen < DEFAULT_GEOMETRY_TOLERANCES.nearZeroLength) {
+            ctx.recordWarning(
+              'zero-length',
+              sourceLine,
+              `Segment is zero or nearly zero length (${segLen.toExponential(2)} < ${DEFAULT_GEOMETRY_TOLERANCES.nearZeroLength}).`,
+              segLen,
+              DEFAULT_GEOMETRY_TOLERANCES.nearZeroLength
+            );
+            break;
+          }
+        }
+      }
       const idx = ctx.shapeLineCounts.get(sourceLine) ?? 0;
       ctx.shapeLineCounts.set(sourceLine, idx + 1);
       const shapeKind: NativeShape['shapeKind'] = isMark
@@ -1572,6 +1894,29 @@ function executeStatement(line: string, sourceLine: number, ctx: EvalContext): v
     const exprHint = drawStmt?.expressionText ?? rawStmt?.rawCode ?? '';
     const isMark = /\b(?:rightanglemark|anglemark|pathtick)\b/.test(exprHint);
     for (const primitive of pathVal.primitives) {
+      if (primitive.kind === 'circle' && primitive.radius < DEFAULT_GEOMETRY_TOLERANCES.nearZeroLength) {
+        ctx.recordWarning(
+          'zero-length',
+          sourceLine,
+          `Circle radius is zero or nearly zero (${primitive.radius.toExponential(2)} < ${DEFAULT_GEOMETRY_TOLERANCES.nearZeroLength}).`,
+          primitive.radius,
+          DEFAULT_GEOMETRY_TOLERANCES.nearZeroLength
+        );
+      } else if (primitive.kind === 'poly' && !isMark) {
+        for (const [p0, p1] of pathSegments(primitive)) {
+          const segLen = abs2(sub(p1, p0));
+          if (segLen < DEFAULT_GEOMETRY_TOLERANCES.nearZeroLength) {
+            ctx.recordWarning(
+              'zero-length',
+              sourceLine,
+              `Segment is zero or nearly zero length (${segLen.toExponential(2)} < ${DEFAULT_GEOMETRY_TOLERANCES.nearZeroLength}).`,
+              segLen,
+              DEFAULT_GEOMETRY_TOLERANCES.nearZeroLength
+            );
+            break;
+          }
+        }
+      }
       const idx = ctx.shapeLineCounts.get(sourceLine) ?? 0;
       ctx.shapeLineCounts.set(sourceLine, idx + 1);
       const shapeKind: NativeShape['shapeKind'] = isMark
@@ -1794,6 +2139,34 @@ export function evaluateTsqxNative(
   const lines = transpiled.asy.split('\n');
   let activeSourceLine = 1;
 
+  const buildAssertionDiags = () => ctx.checkReports
+    .filter(c => !c.passed)
+    .map(c => createAssertionDiagnostic(
+      {
+        line: c.line,
+        check: c.check,
+        message: c.message,
+        residual: c.residual,
+        tolerance: c.tolerance,
+        condition: c.condition,
+        remediationHint: c.remediationHint,
+      },
+      c.span
+    ));
+  const buildWarningDiags = (warnings: readonly DegeneracyFinding[]): CoreDiagnostic[] => warnings.map(w => ({
+    code: w.code,
+    severity: w.severity,
+    stage: 'eval',
+    message: w.message,
+    line: w.line,
+    span: w.span,
+    degeneracyKind: w.kind,
+    remediationHint: w.remediationHint,
+    verificationKind: 'numerical',
+    residual: w.metric,
+    tolerance: w.threshold,
+  }));
+
   try {
     for (let i = 0; i < lines.length; i += 1) {
       activeSourceLine = transpiled.lineMap.get(i + 1) ?? i + 1;
@@ -1801,26 +2174,49 @@ export function evaluateTsqxNative(
     }
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    const assertionDiags = ctx.assertions.map(a => createAssertionDiagnostic(a));
+    const assertionDiags = buildAssertionDiags();
+    const warningDiags = buildWarningDiags(ctx.degeneracies);
+    const errorDiag = classifyEvalError(reason, activeSourceLine);
+    const degeneracies: DegeneracyFinding[] = [...ctx.degeneracies];
+    if (!errorDiag.fallbackRequired && errorDiag.degeneracyKind) {
+      degeneracies.push({
+        kind: errorDiag.degeneracyKind,
+        severity: 'error',
+        code: errorDiag.code,
+        line: activeSourceLine,
+        span: ctx.pointByLine.get(activeSourceLine)?.codeSpan
+          ?? ctx.drawByLine.get(activeSourceLine)?.codeSpan
+          ?? ctx.rawByLine.get(activeSourceLine)?.codeSpan,
+        message: reason,
+        remediationHint: errorDiag.remediationHint ?? buildRemediationHint(errorDiag.degeneracyKind, activeSourceLine),
+      });
+    }
     return {
       supported: false,
       reason,
       assertions: ctx.assertions,
       passedAssertions: ctx.passedAssertions,
+      checks: ctx.checkReports,
+      degeneracies,
       dependencies,
-      diagnostics: [...assertionDiags, classifyEvalError(reason, activeSourceLine)],
+      diagnostics: [...assertionDiags, ...warningDiags, errorDiag],
     };
   }
 
-  const assertionDiags = ctx.assertions.map(a => createAssertionDiagnostic(a));
+  const assertionDiags = buildAssertionDiags();
+  const coincidentWarnings = detectCoincidentNamedPoints(doc, ctx.points);
+  const allDegeneracies = [...ctx.degeneracies, ...coincidentWarnings];
+  const warningDiags = buildWarningDiags(allDegeneracies);
   if (ctx.shapes.length === 0 && ctx.dots.length === 0 && ctx.labels.length === 0) {
     return {
       supported: false,
       reason: 'Empty scene',
       assertions: ctx.assertions,
       passedAssertions: ctx.passedAssertions,
+      checks: ctx.checkReports,
+      degeneracies: allDegeneracies,
       dependencies,
-      diagnostics: [...assertionDiags, classifyEvalError('Empty scene')],
+      diagnostics: [...assertionDiags, ...warningDiags, classifyEvalError('Empty scene')],
     };
   }
 
@@ -1834,8 +2230,10 @@ export function evaluateTsqxNative(
     supported: true,
     assertions: ctx.assertions,
     passedAssertions: ctx.passedAssertions,
+    checks: ctx.checkReports,
+    degeneracies: allDegeneracies,
     dependencies,
-    diagnostics: assertionDiags,
+    diagnostics: [...assertionDiags, ...warningDiags],
     scene: {
       widthPt: ctx.widthPt,
       theme: options.theme,

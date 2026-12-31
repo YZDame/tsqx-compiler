@@ -1,3 +1,4 @@
+import { buildRemediationHint, describeCheckCondition, inferDegeneracyKind } from './constraints.js';
 import { lintTsqxSource } from './languageModel.js';
 import {
   DIAGNOSTIC_CODES,
@@ -81,11 +82,11 @@ export function classifyEvalError(
     fallbackRequired = true;
     stage = 'fallback';
   } else if (
-    /insufficient path intersections|paths do not intersect|line does not intersect|coinciding with|did not find intersection/i.test(msg)
+    /insufficient path intersections|paths do not intersect|line does not intersect|coinciding with|did not find intersection|lies inside circle/i.test(msg)
   ) {
     code = DIAGNOSTIC_CODES.EVAL_INTERSECTION_MISSING;
   } else if (
-    /Collinear points|Parallel lines|degenerate|zero vector|Division by zero/i.test(msg)
+    /Collinear points|Parallel lines|degenerate|zero vector|Division by zero|radius must be positive|ambiguous (?:internal|external) bisector/i.test(msg)
   ) {
     code = DIAGNOSTIC_CODES.EVAL_DEGENERATE;
   } else {
@@ -93,6 +94,9 @@ export function classifyEvalError(
     fallbackRequired = true;
     stage = 'fallback';
   }
+
+  const degeneracyKind = fallbackRequired ? undefined : inferDegeneracyKind(msg);
+  const remediationHint = fallbackRequired ? undefined : buildRemediationHint(degeneracyKind ?? 'eval', line);
 
   return {
     code,
@@ -103,11 +107,21 @@ export function classifyEvalError(
     span,
     objectId,
     fallbackRequired,
+    degeneracyKind,
+    remediationHint,
   };
 }
 
 export function createAssertionDiagnostic(
-  failure: { readonly line: number; readonly check: string; readonly message: string },
+  failure: {
+    readonly line: number;
+    readonly check: string;
+    readonly message: string;
+    readonly residual?: number;
+    readonly tolerance?: number;
+    readonly condition?: string;
+    readonly remediationHint?: string;
+  },
   span?: SourceSpan
 ): CoreDiagnostic {
   return {
@@ -119,5 +133,10 @@ export function createAssertionDiagnostic(
     span,
     check: failure.check,
     objectId: `raw:L${failure.line}`,
+    verificationKind: 'numerical',
+    residual: failure.residual,
+    tolerance: failure.tolerance,
+    condition: failure.condition ?? describeCheckCondition(failure.check),
+    remediationHint: failure.remediationHint ?? buildRemediationHint(failure.check, failure.line),
   };
 }

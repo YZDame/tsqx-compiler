@@ -38,7 +38,9 @@ export const DIAGNOSTIC_CODES = {
   SYNTAX_ERROR: 'TSQX_SYNTAX_ERROR',
   LINT_MISSING_PEN_SLASH: 'TSQX_LINT_MISSING_PEN_SLASH',
   EVAL_DEGENERATE: 'TSQX_EVAL_DEGENERATE',
+  EVAL_NEAR_DEGENERATE: 'TSQX_EVAL_NEAR_DEGENERATE',
   EVAL_INTERSECTION_MISSING: 'TSQX_EVAL_INTERSECTION_MISSING',
+  EVAL_BRANCH_SWITCH: 'TSQX_EVAL_BRANCH_SWITCH',
   EVAL_ASSERTION_FAILED: 'TSQX_EVAL_ASSERTION_FAILED',
   UNSUPPORTED_SMOOTH_PATH: 'TSQX_UNSUPPORTED_SMOOTH_PATH',
   UNSUPPORTED_RAW_ASYMPTOTE: 'TSQX_UNSUPPORTED_RAW_ASYMPTOTE',
@@ -50,6 +52,16 @@ export const DIAGNOSTIC_CODES = {
 
 export type DiagnosticCode = typeof DIAGNOSTIC_CODES[keyof typeof DIAGNOSTIC_CODES];
 
+export type DegeneracyKind =
+  | 'zero-length'
+  | 'coincident-points'
+  | 'parallel-lines'
+  | 'tangency-small-discriminant'
+  | 'collinear-points'
+  | 'concentric-circles'
+  | 'intersection-missing'
+  | 'branch-switch';
+
 export interface CoreDiagnostic {
   readonly code: DiagnosticCode;
   readonly severity: 'error' | 'warning' | 'info';
@@ -60,6 +72,12 @@ export interface CoreDiagnostic {
   readonly objectId?: string;
   readonly check?: string;
   readonly fallbackRequired?: boolean;
+  readonly verificationKind?: 'numerical';
+  readonly residual?: number;
+  readonly tolerance?: number;
+  readonly condition?: string;
+  readonly degeneracyKind?: DegeneracyKind;
+  readonly remediationHint?: string;
 }
 
 export interface CachedTexGlyph {

@@ -30,8 +30,11 @@ import { convertPdf, ExportFormat } from './pdfConverter';
 import { PreviewManager } from './previewManager';
 import {
 	createFreePointDragSession,
+	DIAGNOSTIC_CODES,
 	getSemanticStyleCatalog,
 	inspectTsqxObject,
+	type ConstraintCheckReport,
+	type DegeneracyFinding,
 	type FreePointDragSession,
 } from './core';
 import { applyLabelDirectionEdit } from './labelSync';
@@ -41,7 +44,7 @@ import { ArtifactCache, computeArtifactCacheKey } from './artifactCache';
 import { BatchCompileJob, compileBatchWithAsyPool, WarmAsyWorker } from './asyWorkerPool';
 import { evaluateTsqxNative, renderNativeSvg } from './nativeEngine';
 import { TexGlyphCache } from './texGlyphCache';
-import { InstantPreviewResult, renderInstantPreview } from './livePreviewEngine';
+import { InstantPreviewResult, LiveCheckResult, renderInstantPreview } from './livePreviewEngine';
 import {
 	DEFAULT_LDGEO_PATH,
 	invalidateThemeCache,
@@ -313,7 +316,8 @@ export function activate(context: vscode.ExtensionContext) {
 					svg: frame.lastValidSvg,
 					message: frame.message,
 					line: frame.line,
-					checks: frame.checks.map(({ check, message: checkMsg }) => ({ name: check, message: checkMsg, passed: false })),
+					checks: toLiveChecks(frame.allChecks),
+					degeneracies: frame.degeneracies,
 				});
 				return;
 			}
@@ -324,7 +328,8 @@ export function activate(context: vscode.ExtensionContext) {
 				pointName: active.session.pointName,
 				displayText: frame.displayText,
 				svg: frame.svg,
-				checks: frame.checks.map(({ check, message: checkMsg }) => ({ name: check, message: checkMsg, passed: false })),
+				checks: toLiveChecks(frame.allChecks),
+				degeneracies: frame.degeneracies,
 				branchSwitch: firstSwitch ? { op: firstSwitch.op, line: firstSwitch.sourceLine } : undefined,
 			});
 			return;
@@ -1743,6 +1748,30 @@ function updateStatusBarVisibility(editor?: vscode.TextEditor): void {
 	}
 }
 
+function toLiveChecks(checks: readonly ConstraintCheckReport[]): LiveCheckResult[] {
+	return checks.map(c => ({
+		name: c.check,
+		message: c.passed ? c.label : c.message,
+		passed: c.passed,
+		line: c.line,
+		residual: c.residual,
+		tolerance: c.tolerance,
+		condition: c.condition,
+		verificationKind: 'numerical',
+		remediationHint: c.remediationHint,
+		detail: c.residual !== undefined
+			? `err=${c.residual.toExponential(2)} / tol=${c.tolerance.toExponential(0)}`
+			: undefined,
+	}));
+}
+
+function makeDiagnosticRange(line: number, span?: { start: number; end: number }): vscode.Range {
+	const index = Math.max(0, line - 1);
+	return span
+		? new vscode.Range(index, Math.max(0, span.start), index, Math.max(span.start + 1, span.end))
+		: new vscode.Range(index, 0, index, Number.MAX_SAFE_INTEGER);
+}
+
 function computeInstantPreview(filePath: string, source: string, renderSvg = true): InstantPreviewResult {
 	const fileUri = vscode.Uri.file(filePath);
 	const config = getConfig(fileUri);
@@ -1762,15 +1791,40 @@ function computeInstantPreview(filePath: string, source: string, renderSvg = tru
 	const extraArgs = buildEffectiveTsqxArgs(args, normalizeScaleSetting(config.get<string>('scale', 'default')));
 	const native = evaluateTsqxNative(source, { theme, extraArgs });
 	const rendered = renderSvg && native.supported && native.scene ? renderNativeSvg(native.scene, texGlyphCache) : undefined;
-	const checks = native.assertions.map(({ check, message }) => ({ name: check, message, passed: false }));
-	const diagnostics = native.assertions.map(({ line, message }) => {
-		const index = Math.max(0, line - 1);
+	const allChecks = native.checks ?? [];
+	const degeneracies: readonly DegeneracyFinding[] = native.degeneracies ?? [];
+	const checks = toLiveChecks(allChecks);
+
+	const diagnostics: vscode.Diagnostic[] = [];
+	for (const check of allChecks) {
+		if (check.passed) {
+			continue;
+		}
+		const baseText = check.residual !== undefined
+			? `${check.message} [${check.condition}; err=${check.residual.toExponential(2)} / tol=${check.tolerance.toExponential(0)}]`
+			: `${check.message} [${check.condition}]`;
+		const message = vscode.l10n.t('{0} (numerical check, not a formal proof)', baseText);
 		const diagnostic = new vscode.Diagnostic(
-			new vscode.Range(index, 0, index, Number.MAX_SAFE_INTEGER), message, vscode.DiagnosticSeverity.Error
+			makeDiagnosticRange(check.line, check.span),
+			message,
+			vscode.DiagnosticSeverity.Error
 		);
+		diagnostic.code = DIAGNOSTIC_CODES.EVAL_ASSERTION_FAILED;
 		diagnostic.source = 'TSQX Compiler (live check)';
-		return diagnostic;
-	});
+		diagnostics.push(diagnostic);
+	}
+	for (const finding of degeneracies) {
+		const diagnostic = new vscode.Diagnostic(
+			makeDiagnosticRange(finding.line ?? 1, finding.span),
+			`${finding.message} ${finding.remediationHint}`,
+			finding.severity === 'error'
+				? vscode.DiagnosticSeverity.Error
+				: vscode.DiagnosticSeverity.Warning
+		);
+		diagnostic.code = finding.code;
+		diagnostic.source = 'TSQX Compiler (live check)';
+		diagnostics.push(diagnostic);
+	}
 	const existing = (diagnosticCollection.get(fileUri) ?? []).filter(d => d.source !== 'TSQX Compiler (live check)');
 	diagnosticCollection.set(fileUri, [...existing, ...diagnostics]);
 
@@ -1791,6 +1845,7 @@ function computeInstantPreview(filePath: string, source: string, renderSvg = tru
 		reason: native.reason,
 		svg: rendered?.svg,
 		checks,
+		degeneracies,
 		points: native.scene?.points ?? {},
 		theme,
 		elapsedMs: performance.now() - startedAt,

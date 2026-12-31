@@ -170,6 +170,8 @@ Free points defined with explicit `(x, y)` coordinates or `dir angle` can also b
 
 Click any point, segment, polygon, circle, arc, or mark in **Instant SVG** mode to open a compact bottom property inspector (keeping the toolbar free of zoom buttons) showing its construction expression, source line, and dependency counts. For editable draw statements, switch semantic outline roles (`given`, `aux`, `aux2`, `key`, `accent`, `circ`, `circ2`, `mark`, `claim`), fill roles (`fill1`, `fill2`, `fillkey` on fillable shapes or already-filled objects), or enter an explicit Asymptote pen expression. Edits write back via a single reversible `WorkspaceEdit` that preserves comments, whitespace, line endings, explicit colors, and pinned themes; raw Asymptote shapes remain read-only.
 
+Live geometric constraint checking evaluates all six `ldgeo.asy` assertions (`check_perp`, `check_parallel`, `check_collinear`, `check_on_circle`, `check_cyclic`, `check_equal_dist`) and reports residuals, tolerances, triggering conditions, remediation hints, and clickable source lines in the preview's toggleable checks banner and VS Code Problems panel — explicitly labeled as **floating-point numerical checks, not formal theorem proofs**. Both static evaluation and continuous free-point drags detect hard degeneracies and near-degeneracy warnings (zero-length segments/radii, coincident points, parallel/near-parallel lines, tangency/small discriminants, collinear/near-collinear triangle vertices, concentric/near-concentric radical axes, and 2-branch intersection swaps) without auto-mutating constructions, retaining the last valid figure dimly when a drag becomes degenerate.
+
 ## Development
 
 ```bash

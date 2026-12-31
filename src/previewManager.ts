@@ -1,8 +1,8 @@
 import * as crypto from 'crypto';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { type InspectedObject, type SemanticStyleOption } from './core';
-import { InstantPreviewResult } from './livePreviewEngine';
+import { type DegeneracyFinding, type InspectedObject, type SemanticStyleOption } from './core';
+import { InstantPreviewResult, LiveCheckResult } from './livePreviewEngine';
 import { LabelDirectionEditRequest } from './labelSync';
 import { DrawStyleEditRequest } from './styleSync';
 import {
@@ -42,7 +42,8 @@ export interface DragPreviewPayload {
   readonly svg?: string;
   readonly message?: string;
   readonly line?: number;
-  readonly checks: readonly { name: string; message: string; passed: boolean; detail?: string }[];
+  readonly checks: readonly LiveCheckResult[];
+  readonly degeneracies?: readonly DegeneracyFinding[];
   readonly branchSwitch?: { readonly op: string; readonly line: number };
 }
 
@@ -314,6 +315,7 @@ export class PreviewManager implements vscode.Disposable {
       reason: preview.reason ?? '',
       svg: preview.svg ?? '',
       checks: preview.checks,
+      degeneracies: preview.degeneracies ?? [],
       theme: preview.theme,
       elapsedMs: preview.elapsedMs,
       documentVersion,
@@ -341,11 +343,21 @@ function previewHtml(
     #toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--vscode-panel-border); }
     .badge { font-size: 11px; padding: 2px 7px; border-radius: 10px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
     .badge.ok { background: #1b6e35; color: #ffffff; }
+    .badge.warn { background: #b45309; color: #ffffff; }
     .badge.fail { background: #b91c1c; color: #ffffff; }
     .badge.clickable { cursor: pointer; user-select: none; }
     #checksBadge:empty, #dragBadge:empty { display: none; }
     #status { margin-left: auto; opacity: .8; }
-    #checksBanner { display: none; padding: 6px 10px; font-size: 12px; border-bottom: 1px solid var(--vscode-panel-border); background: rgba(185, 28, 28, 0.14); color: var(--vscode-errorForeground); text-align: left; }
+    #checksBanner { display: none; flex-direction: column; gap: 4px; padding: 6px 10px; font-size: 12px; border-bottom: 1px solid var(--vscode-panel-border); background: rgba(185, 28, 28, 0.14); color: var(--vscode-errorForeground); text-align: left; }
+    #checksBanner.warn { background: rgba(180, 83, 9, 0.14); color: var(--vscode-editorWarning-foreground, #b45309); }
+    #checksBanner.ok { background: rgba(27, 110, 53, 0.12); color: var(--vscode-foreground); }
+    .check-item { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; font-size: 11px; line-height: 1.4; }
+    .check-status { font-weight: 600; font-family: var(--vscode-editor-font-family, monospace); }
+    .check-line { cursor: pointer; padding: 0 5px; border-radius: 3px; border: 1px solid var(--vscode-panel-border); font-family: var(--vscode-editor-font-family, monospace); font-size: 10px; user-select: none; }
+    .check-line:hover { border-color: var(--vscode-focusBorder, #007fd4); }
+    .check-detail { font-family: var(--vscode-editor-font-family, monospace); opacity: .85; }
+    .check-hint { opacity: .85; }
+    .check-note { font-size: 10px; opacity: .75; margin-top: 2px; border-top: 1px dashed var(--vscode-panel-border); padding-top: 3px; }
     #viewport { grid-row: 3; overflow: auto; padding: 24px; text-align: center; }
     #figure { display: ${svgUri ? 'inline-block' : 'none'}; width: 100%; max-width: none; height: auto; background: white; box-shadow: 0 2px 12px rgba(0,0,0,.22); }
     #instantHost { display: none; margin: 0 auto; background: white; box-shadow: 0 2px 12px rgba(0,0,0,.22); }
@@ -381,11 +393,11 @@ function previewHtml(
 <body>
   <div id="toolbar">
     <span id="modeBadge" class="badge" tabindex="0">${escapeHtml(i18n.preview)}</span>
-    <span id="checksBadge" class="badge"></span>
+    <span id="checksBadge" class="badge clickable" role="button" tabindex="0" title="${escapeHtml(i18n.checksToggleHint)}"></span>
     <span id="dragBadge" class="badge"></span>
     <span id="status">100%</span>
   </div>
-  <div id="checksBanner"></div>
+  <div id="checksBanner" role="region" aria-live="polite"></div>
   <div id="viewport" tabindex="0" aria-label="${escapeHtml(i18n.viewportAriaLabel)}">
     <div id="error"></div>
     <div id="instantHost"></div>
@@ -1299,24 +1311,144 @@ function previewHtml(
       }
     }
 
-    function renderChecks(checks) {
-      if (!Array.isArray(checks) || checks.length === 0) {
+    let checksExpanded = null;
+    let lastChecks = [];
+    let lastDegeneracies = [];
+    function makeLineJumpBadge(line) {
+      const tag = document.createElement('span');
+      tag.className = 'check-line';
+      tag.setAttribute('role', 'button');
+      tag.setAttribute('tabindex', '0');
+      tag.textContent = 'L' + line;
+      const jump = e => {
+        e.stopPropagation();
+        vscode.postMessage({ type: 'revealLine', line });
+      };
+      tag.addEventListener('click', jump);
+      tag.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          jump(e);
+        }
+      });
+      return tag;
+    }
+    function toggleChecksBanner() {
+      if (lastChecks.length === 0 && lastDegeneracies.length === 0) { return; }
+      const currentlyOpen = checksBanner.style.display === 'flex';
+      checksExpanded = !currentlyOpen;
+      renderChecks(lastChecks, lastDegeneracies);
+    }
+    checksBadge.addEventListener('click', toggleChecksBanner);
+    checksBadge.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggleChecksBanner();
+      }
+    });
+    function renderChecks(checks, degeneracies) {
+      const checkList = Array.isArray(checks) ? checks : [];
+      const degList = Array.isArray(degeneracies) ? degeneracies : [];
+      lastChecks = checkList;
+      lastDegeneracies = degList;
+      if (checkList.length === 0 && degList.length === 0) {
         checksBadge.style.display = 'none';
+        checksBadge.textContent = '';
+        checksBanner.style.display = 'none';
+        checksBanner.replaceChildren();
+        return;
+      }
+      const failedChecks = checkList.filter(c => !c.passed);
+      const hardDegs = degList.filter(d => d.severity === 'error');
+      const warnDegs = degList.filter(d => d.severity !== 'error');
+      const failCount = failedChecks.length + hardDegs.length;
+      const warnCount = warnDegs.length;
+
+      checksBadge.style.display = 'inline-block';
+      if (failCount > 0 && warnCount > 0) {
+        checksBadge.textContent = formatTemplate(i18n.checksAndWarningsTemplate, failCount, warnCount);
+        checksBadge.className = 'badge clickable fail';
+      } else if (failedChecks.length > 0 && hardDegs.length === 0) {
+        checksBadge.textContent = formatTemplate(i18n.checksFailedTemplate, failedChecks.length, checkList.length);
+        checksBadge.className = 'badge clickable fail';
+      } else if (failCount > 0) {
+        checksBadge.textContent = formatTemplate(i18n.checksFailedTemplate, failCount, Math.max(checkList.length, failCount));
+        checksBadge.className = 'badge clickable fail';
+      } else if (warnCount > 0) {
+        checksBadge.textContent = formatTemplate(i18n.geometryWarningsTemplate, warnCount);
+        checksBadge.className = 'badge clickable warn';
+      } else {
+        checksBadge.textContent = formatTemplate(i18n.checksPassedTemplate, checkList.length);
+        checksBadge.className = 'badge clickable ok';
+      }
+
+      const shouldShow = checksExpanded !== null ? checksExpanded : (failCount > 0 || warnCount > 0);
+      if (!shouldShow) {
         checksBanner.style.display = 'none';
         return;
       }
-      const failed = checks.filter(c => !c.passed);
-      checksBadge.style.display = 'inline-block';
-      if (failed.length === 0) {
-        checksBadge.textContent = formatTemplate(i18n.checksPassedTemplate, checks.length);
-        checksBadge.className = 'badge ok';
-        checksBanner.style.display = 'none';
-      } else {
-        checksBadge.textContent = formatTemplate(i18n.checksFailedTemplate, failed.length, checks.length);
-        checksBadge.className = 'badge fail';
-        checksBanner.textContent = failed.map(c => c.name + ': ' + c.message + (c.detail ? ' (' + c.detail + ')' : '')).join(' | ');
-        checksBanner.style.display = 'block';
+
+      checksBanner.className = failCount > 0 ? '' : (warnCount > 0 ? 'warn' : 'ok');
+      checksBanner.replaceChildren();
+
+      for (const c of checkList) {
+        const row = document.createElement('div');
+        row.className = 'check-item';
+        const statusEl = document.createElement('span');
+        statusEl.className = 'check-status';
+        statusEl.textContent = c.passed ? i18n.checkPassedPrefix : i18n.checkFailedPrefix;
+        row.appendChild(statusEl);
+        if (typeof c.line === 'number' && c.line > 0) {
+          row.appendChild(makeLineJumpBadge(c.line));
+        }
+        const msgEl = document.createElement('span');
+        msgEl.textContent = (c.name ? c.name + ': ' : '') + (c.message || '');
+        row.appendChild(msgEl);
+        if (c.detail || c.condition) {
+          const detailEl = document.createElement('span');
+          detailEl.className = 'check-detail';
+          const parts = [];
+          if (c.detail) { parts.push(c.detail); }
+          if (c.condition) { parts.push(c.condition); }
+          detailEl.textContent = '(' + parts.join(' · ') + ')';
+          row.appendChild(detailEl);
+        }
+        if (!c.passed && c.remediationHint) {
+          const hintEl = document.createElement('span');
+          hintEl.className = 'check-hint';
+          hintEl.textContent = '— ' + c.remediationHint;
+          row.appendChild(hintEl);
+        }
+        checksBanner.appendChild(row);
       }
+
+      for (const d of degList) {
+        const row = document.createElement('div');
+        row.className = 'check-item';
+        const statusEl = document.createElement('span');
+        statusEl.className = 'check-status';
+        statusEl.textContent = d.severity === 'error' ? i18n.checkFailedPrefix : i18n.warningPrefix;
+        row.appendChild(statusEl);
+        if (typeof d.line === 'number' && d.line > 0) {
+          row.appendChild(makeLineJumpBadge(d.line));
+        }
+        const msgEl = document.createElement('span');
+        msgEl.textContent = d.message || '';
+        row.appendChild(msgEl);
+        if (d.remediationHint) {
+          const hintEl = document.createElement('span');
+          hintEl.className = 'check-hint';
+          hintEl.textContent = '— ' + d.remediationHint;
+          row.appendChild(hintEl);
+        }
+        checksBanner.appendChild(row);
+      }
+
+      const note = document.createElement('div');
+      note.className = 'check-note';
+      note.textContent = i18n.numericalCheckDisclaimer;
+      checksBanner.appendChild(note);
+      checksBanner.style.display = 'flex';
     }
 
     window.addEventListener('message', event => {
@@ -1345,7 +1477,7 @@ function previewHtml(
       } else if (event.data.type === 'inspector') {
         renderInspector(event.data.object || null, event.data.catalog || []);
       } else if (event.data.type === 'dragPreview') {
-        renderChecks(event.data.checks);
+        renderChecks(event.data.checks, event.data.degeneracies);
         const isDegenerate = event.data.status === 'degenerate';
         instantHost.classList.toggle('degenerate', isDegenerate);
         if (dragState && dragState.kind === 'dot' && dragState.targetId === event.data.targetId) {
@@ -1371,7 +1503,7 @@ function previewHtml(
         }
         if (isDegenerate) {
           setEditBadge(
-            formatTemplate(i18n.degenerateDragTemplate, event.data.line || '?', event.data.message || ''),
+            formatTemplate(i18n.degenerateRetainedTemplate, event.data.line || '?', event.data.message || ''),
             true,
             0
           );
@@ -1391,7 +1523,7 @@ function previewHtml(
           );
         }
       } else if (event.data.type === 'instant') {
-        renderChecks(event.data.checks);
+        renderChecks(event.data.checks, event.data.degeneracies);
         currentDocVersion = typeof event.data.documentVersion === 'number'
           ? event.data.documentVersion
           : currentDocVersion;

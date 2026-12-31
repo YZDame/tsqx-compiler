@@ -1,3 +1,9 @@
+import {
+  buildRemediationHint,
+  inferDegeneracyKind,
+  type ConstraintCheckReport,
+  type DegeneracyFinding,
+} from './constraints.js';
 import { buildDependencyGraph, getTransitiveDependents } from './dependency.js';
 import {
   evaluateTsqxNative,
@@ -33,6 +39,8 @@ export interface FreePointDragValidSnapshot {
   readonly patchedSource: string;
   readonly value?: FreePointEditValue;
   readonly checks: readonly NativeAssertionFailure[];
+  readonly allChecks: readonly ConstraintCheckReport[];
+  readonly degeneracies: readonly DegeneracyFinding[];
   readonly missingLabels: readonly string[];
 }
 
@@ -47,6 +55,8 @@ export type FreePointDragPreviewResult =
     readonly patchedSource: string;
     readonly patchResult: PatchResult;
     readonly checks: readonly NativeAssertionFailure[];
+    readonly allChecks: readonly ConstraintCheckReport[];
+    readonly degeneracies: readonly DegeneracyFinding[];
     readonly branchSwitches: readonly IntersectionBranchSwitch[];
     readonly diagnostics: readonly CoreDiagnostic[];
     readonly missingLabels: readonly string[];
@@ -61,6 +71,8 @@ export type FreePointDragPreviewResult =
     readonly line?: number;
     readonly lastValidSvg: string;
     readonly checks: readonly NativeAssertionFailure[];
+    readonly allChecks: readonly ConstraintCheckReport[];
+    readonly degeneracies: readonly DegeneracyFinding[];
     readonly branchSwitches: readonly IntersectionBranchSwitch[];
   };
 
@@ -266,6 +278,8 @@ export function createFreePointDragSession(
     scene: initialEval.scene,
     patchedSource: source,
     checks: initialEval.assertions,
+    allChecks: initialEval.checks ?? [],
+    degeneracies: initialEval.degeneracies ?? [],
     missingLabels: initialRendered.missingLabels,
   };
 
@@ -311,6 +325,7 @@ export function createFreePointDragSession(
       const { encoded, patchResult, evalResult } = evaluateAt(worldX, worldY, encodeOptions);
       if (!patchResult.ok || patchResult.source === undefined || !evalResult) {
         const msg = patchResult.diagnostic?.message ?? 'Could not compute patch for dragged point.';
+        const line = patchResult.diagnostic?.line ?? pointStmt.line;
         return {
           ok: false,
           status: 'degenerate',
@@ -318,15 +333,40 @@ export function createFreePointDragSession(
           displayText: encoded.displayText,
           diagnostic: patchResult.diagnostic,
           message: msg,
-          line: patchResult.diagnostic?.line ?? pointStmt.line,
+          line,
           lastValidSvg: lastValid.svg,
           checks: lastValid.checks,
+          allChecks: lastValid.allChecks,
+          degeneracies: [
+            {
+              kind: 'zero-length',
+              severity: 'error',
+              code: DIAGNOSTIC_CODES.EVAL_DEGENERATE,
+              line,
+              message: msg,
+              remediationHint: buildRemediationHint('eval', line),
+            },
+          ],
           branchSwitches: [],
         };
       }
       if (!evalResult.supported || !evalResult.scene) {
         const diag = evalResult.diagnostics.find(d => d.severity === 'error') ?? evalResult.diagnostics[0];
         const msg = diag?.message ?? evalResult.reason ?? 'Degenerate construction.';
+        const degKind = diag?.degeneracyKind ?? inferDegeneracyKind(msg) ?? 'zero-length';
+        const hardFinding: DegeneracyFinding = {
+          kind: degKind,
+          severity: 'error',
+          code: diag?.code ?? DIAGNOSTIC_CODES.EVAL_DEGENERATE,
+          line: diag?.line,
+          span: diag?.span,
+          message: msg,
+          remediationHint: diag?.remediationHint ?? buildRemediationHint(degKind, diag?.line),
+        };
+        const degeneracies: DegeneracyFinding[] = [
+          hardFinding,
+          ...(evalResult.degeneracies ?? []).filter(d => !(d.severity === 'error' && d.line === hardFinding.line)),
+        ];
         return {
           ok: false,
           status: 'degenerate',
@@ -337,12 +377,33 @@ export function createFreePointDragSession(
           line: diag?.line,
           lastValidSvg: lastValid.svg,
           checks: evalResult.assertions,
+          allChecks: evalResult.checks ?? [],
+          degeneracies,
           branchSwitches: [],
         };
       }
 
       const currIntersections = evalResult.scene.intersections ?? [];
       const branchSwitches = detectIntersectionBranchSwitches(previousIntersections, currIntersections);
+      const branchFindings: DegeneracyFinding[] = branchSwitches.map(sw => ({
+        kind: 'branch-switch',
+        severity: 'warning',
+        code: DIAGNOSTIC_CODES.EVAL_BRANCH_SWITCH,
+        line: sw.sourceLine,
+        message: `Intersection branch switched for ${sw.op} at line ${sw.sourceLine}.`,
+        remediationHint: buildRemediationHint('branch-switch', sw.sourceLine),
+      }));
+      const branchDiagnostics: CoreDiagnostic[] = branchFindings.map(finding => ({
+        code: DIAGNOSTIC_CODES.EVAL_BRANCH_SWITCH,
+        severity: 'warning',
+        stage: 'eval',
+        message: finding.message,
+        line: finding.line,
+        degeneracyKind: 'branch-switch',
+        remediationHint: finding.remediationHint,
+      }));
+      const degeneracies = [...(evalResult.degeneracies ?? []), ...branchFindings];
+      const allChecks = evalResult.checks ?? [];
       const rendered = renderNativeSvg(evalResult.scene, options.glyphProvider, { fixedLayout: initialLayout });
       previousIntersections = currIntersections;
       lastValid = {
@@ -351,6 +412,8 @@ export function createFreePointDragSession(
         patchedSource: patchResult.source,
         value: encoded.value,
         checks: evalResult.assertions,
+        allChecks,
+        degeneracies,
         missingLabels: rendered.missingLabels,
       };
       return {
@@ -363,8 +426,10 @@ export function createFreePointDragSession(
         patchedSource: patchResult.source,
         patchResult,
         checks: evalResult.assertions,
+        allChecks,
+        degeneracies,
         branchSwitches,
-        diagnostics: evalResult.diagnostics,
+        diagnostics: [...evalResult.diagnostics, ...branchDiagnostics],
         missingLabels: rendered.missingLabels,
       };
     },

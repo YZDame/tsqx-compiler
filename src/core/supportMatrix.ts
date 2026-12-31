@@ -118,4 +118,18 @@ export const CORE_SUPPORT_MATRIX: readonly SupportMatrixEntry[] = [
     asymptoteBackend: 'supported',
     notes: '`renderNativePdfBytes()` produces a minimal vector PDF 1.4 (`Uint8Array`) with fallback Times-Italic labels for fast preview. Formal publication PDFs always use Asymptote + LaTeX.',
   },
+  {
+    feature: 'Dynamic parameter sweeps & locus overlay (experimental prototype)',
+    category: 'Diagnostics',
+    nativeCore: 'approximate',
+    asymptoteBackend: 'n/a',
+    notes: 'Shared `src/core/locus.ts` (`sampleParameterLocus`, `renderLocusSvgOverlay`) reuses standard TSQX v2 syntax with discontinuity splitting. See `docs/DYNAMIC_LOCUS_PROVER_STUDY.md`.',
+  },
+  {
+    feature: 'Formal automated theorem proving (Area / Wu / Groebner)',
+    category: 'Diagnostics',
+    nativeCore: 'fallback',
+    asymptoteBackend: 'n/a',
+    notes: '`extractSymbolicProofBlueprint()` produces unproved structural blueprints only (`isFormalProof: false`). No formal solver is bundled; see `docs/DYNAMIC_LOCUS_PROVER_STUDY.md`.',
+  },
 ];

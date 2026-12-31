@@ -221,4 +221,23 @@ test('browser ESM core produces identical scene, SVG, diagnostics, dependencies,
     browserCore.analyzeTsqx(checkSrc).constraintReport,
     nodeCore.analyzeTsqx(checkSrc).constraintReport
   );
+
+  // LEY-17 locus prototype & proof blueprint parity
+  assert.deepEqual(browserCore.OLYMPIAD_LOCUS_PROTOTYPES, nodeCore.OLYMPIAD_LOCUS_PROTOTYPES);
+  const proto = nodeCore.OLYMPIAD_LOCUS_PROTOTYPES[0];
+  const nodeLocus = nodeCore.sampleParameterLocus(proto.source, proto.sweep, proto.trackSymbols);
+  const browserLocus = browserCore.sampleParameterLocus(proto.source, proto.sweep, proto.trackSymbols);
+  assert.deepEqual(browserLocus, nodeLocus);
+  const protoAnalyzed = nodeCore.analyzeTsqx(proto.source);
+  if (protoAnalyzed.scene) {
+    const layout = nodeCore.renderNativeSvg(protoAnalyzed.scene).layout;
+    assert.equal(
+      browserCore.renderLocusSvgOverlay(browserLocus.lociBySymbol.M, layout),
+      nodeCore.renderLocusSvgOverlay(nodeLocus.lociBySymbol.M, layout)
+    );
+  }
+  assert.deepEqual(
+    browserCore.extractSymbolicProofBlueprint(nodeCore.OLYMPIAD_LOCUS_PROTOTYPES[1].source),
+    nodeCore.extractSymbolicProofBlueprint(nodeCore.OLYMPIAD_LOCUS_PROTOTYPES[1].source)
+  );
 });

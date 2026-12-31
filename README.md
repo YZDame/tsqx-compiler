@@ -196,7 +196,7 @@ TSQX_THEME=okabe-ito TSQX_THEME_SCRIPT=/path/to/tsqx-guide/book/scripts/tsqx_the
 npm run smoke:compile -- /path/to/tsqx-guide/book/examples/figures/fig1.tsqx
 ```
 
-Release workflow details are documented in [docs/RELEASE.md](./docs/RELEASE.md). The reusable pure TypeScript core and browser build (`tsqx-compiler/core`, `tsqx-compiler/core/browser`, `npm run bench:core`) are documented in [docs/CORE_ARCHITECTURE.md](./docs/CORE_ARCHITECTURE.md).
+Release workflow details are documented in [docs/RELEASE.md](./docs/RELEASE.md). The reusable pure TypeScript core and browser build (`tsqx-compiler/core`, `tsqx-compiler/core/browser`, `npm run bench:core`) are documented in [docs/CORE_ARCHITECTURE.md](./docs/CORE_ARCHITECTURE.md). Dynamic parameter sweeps, locus overlays, and the formal theorem-proving feasibility study are documented in [docs/DYNAMIC_LOCUS_PROVER_STUDY.md](./docs/DYNAMIC_LOCUS_PROVER_STUDY.md).
 
 ## How It Works
 

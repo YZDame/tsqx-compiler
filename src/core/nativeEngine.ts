@@ -1010,9 +1010,9 @@ class EvalContext {
         const pathVal = this.asPath(args[0]);
         const t = this.asReal(args[1]);
         const prim = pathVal.primitives[0];
-        if (prim?.kind === 'poly' && prim.points.length >= 2) {
-          const idx = Math.max(0, Math.min(prim.points.length - 1, Math.round(t)));
-          const p = prim.points[idx];
+        if (args.length === 2 && pathVal.primitives.length === 1 && prim?.kind === 'poly'
+          && Number.isInteger(t) && t >= 0 && t < prim.points.length) {
+          const p = prim.points[t];
           return { kind: 'pair', x: p.x, y: p.y };
         }
         throw new UnsupportedConstructError('point() only supported on polyline indices');
@@ -1377,6 +1377,9 @@ function executeStatement(line: string, sourceLine: number, ctx: EvalContext): v
     const [, kind, name, exprStr] = declMatch;
     const parser = new ExprParser(lexAsyExpr(exprStr), ctx, sourceLine);
     const val = parser.parseExpr();
+    if (parser.peek().kind !== 'eof') {
+      throw new UnsupportedConstructError('Trailing Asymptote expression requires fallback');
+    }
     if (kind === 'pair') {
       const p = ctx.asPair(val);
       ctx.vars.set(name, { kind: 'pair', x: p.x, y: p.y });
@@ -1414,12 +1417,20 @@ function executeStatement(line: string, sourceLine: number, ctx: EvalContext): v
   }
   const parser = new ExprParser(lexAsyExpr(argsStr), ctx, sourceLine);
   const args = parser.parseArgList();
+  if (parser.peek().kind !== 'eof') {
+    throw new UnsupportedConstructError('Trailing Asymptote expression requires fallback');
+  }
 
   if (fnName.startsWith('check_')) {
     ctx.runCheck(fnName, args, sourceLine);
     return;
   }
 
+  if ((fnName === 'draw' || fnName === 'fill') && args.length > 2
+    || fnName === 'filldraw' && args.length > 3
+    || (fnName === 'dot' || fnName === 'label') && args.length > (args[0]?.kind === 'string' ? (args[2]?.kind === 'pair' ? 4 : 3) : 2)) {
+    throw new UnsupportedConstructError('Additional drawing arguments require Asymptote');
+  }
   if (fnName === 'draw') {
     const pathVal = ctx.asPath(args[0]);
     const pen = args[1] ? ctx.asPen(args[1]) : undefined;

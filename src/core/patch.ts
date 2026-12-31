@@ -6,7 +6,7 @@ import {
   type TextPatch,
 } from './types.js';
 
-const LABEL_DIRECTION_RE = /^(?:[NSEW]{1,3}|\d+|[\d.]+R[\d.]+|(?:\d+[NSEW]+)+)$/;
+const LABEL_DIRECTION_RE = /^(?:[NS][EW]?|[EW]|\d+|(?:\d+\.?\d*|\.\d+)R(?:\d+\.?\d*|\.\d+)|(?:\d+(?:[NS][EW]?|[EW]))+)$/;
 
 function formatNumber(value: number, precision = 4): string {
   if (!Number.isFinite(value)) {
@@ -42,6 +42,7 @@ export function applyTextPatches(source: string, patches: readonly TextPatch[]):
   for (let i = 0; i < orderedAsc.length; i += 1) {
     const patch = orderedAsc[i];
     if (
+      !Number.isSafeInteger(patch.startOffset) || !Number.isSafeInteger(patch.endOffset) ||
       patch.startOffset < 0 ||
       patch.endOffset < patch.startOffset ||
       patch.endOffset > source.length
@@ -205,16 +206,10 @@ export function createEditPatch(source: string, intent: EditIntent, options?: Tr
       return found.error!;
     }
     const pt = found.point;
-    const startOffset = pt.nameSpan.endOffset;
-    const endOffset = pt.equalsOffset;
+    const startOffset = pt.directionSpan?.startOffset ?? pt.nameSpan.endOffset;
+    const endOffset = pt.directionSpan?.endOffset ?? startOffset;
     const expectedText = source.slice(startOffset, endOffset);
-    const optionPart = pt.optionText ?? '';
-    let newText: string;
-    if (intent.direction === null) {
-      newText = optionPart ? ` ${optionPart}` : ' ';
-    } else {
-      newText = optionPart ? ` ${intent.direction} ${optionPart}` : ` ${intent.direction} `;
-    }
+    const newText = intent.direction === null ? '' : (pt.directionSpan ? '' : ' ') + intent.direction;
     return applyTextPatches(source, [{
       startOffset,
       endOffset,
@@ -243,6 +238,11 @@ export function createEditPatch(source: string, intent: EditIntent, options?: Tr
         pt.line,
         pt.id
       );
+    }
+    const precision = intent.value.precision ?? 4;
+    const values = intent.value.kind === 'coords' ? [intent.value.x, intent.value.y] : [intent.value.angleDeg];
+    if (!Number.isInteger(precision) || precision < 0 || precision > 100 || !values.every(Number.isFinite)) {
+      return failPatch(DIAGNOSTIC_CODES.PATCH_UNSUPPORTED_TARGET, 'Invalid numeric value or precision.', pt.line, pt.id);
     }
     if (intent.value.kind === 'coords') {
       if (pt.freePoint.kind !== 'coords') {
@@ -285,6 +285,9 @@ export function createEditPatch(source: string, intent: EditIntent, options?: Tr
     }]);
   }
 
+  if ([intent.fill, intent.outline].some(style => style && /[\r\n#\/]/.test(style))) {
+    return failPatch(DIAGNOSTIC_CODES.PATCH_UNSUPPORTED_TARGET, 'Style cannot contain TSQX statement delimiters.');
+  }
   // setDrawStyle
   const found = findDrawTarget(source, intent.targetId, options);
   if (found.error || !found.draw) {

@@ -20,7 +20,8 @@ npm run smoke:compile -- /absolute/path/to/file.tsqx
 Example:
 
 ```bash
-npm run smoke:compile -- /path/to/tsqx-book/book/examples/figures/fig1.tsqx
+TSQX_THEME=okabe-ito TSQX_THEME_SCRIPT=/path/to/tsqx-guide/book/scripts/tsqx_theme.py \
+npm run smoke:compile -- /path/to/tsqx-guide/book/examples/figures/fig1.tsqx
 ```
 
 ## Small Changes

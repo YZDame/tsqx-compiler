@@ -215,8 +215,8 @@ test('instant preview latency stays well under 10ms budget after warmup', () => 
   assert.ok(median < 10, `Expected median < 10ms, got ${median.toFixed(2)}ms`);
 });
 
-test('sibling tsqx-book Olympiad figures render cleanly (when workspace present)', async () => {
-  const figDir = path.resolve(__dirname, '../../../tsqx-book/book/examples/figures');
+test('sibling tsqx-guide Olympiad figures render cleanly (when workspace present)', async () => {
+  const figDir = path.resolve(__dirname, '../../../tsqx-guide/book/examples/figures');
   if (!fs.existsSync(figDir)) {
     return;
   }

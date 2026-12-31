@@ -44,7 +44,7 @@
 
 ## TSQX 项目导航
 
-- **中文手册与实例**：[tsqx-book](https://github.com/YZDame/tsqx-book)（[语法参考](https://github.com/YZDame/tsqx-book/blob/main/book/docs/syntax-reference.md)）
+- **中文手册与实例**：[TSQX Guide](https://yzdame.github.io/tsqx-guide/)（[语法参考](https://yzdame.github.io/tsqx-guide/syntax.html)）
 - **AI 辅助几何作图**：[tsqx-gen-skill](https://github.com/YZDame/tsqx-gen-skill)
 - **语言实现**：[vEnhance/tsqx](https://github.com/vEnhance/tsqx)（上游）
 
@@ -58,7 +58,7 @@
 
 | 工具 | 安装方式 |
 |------|---------|
-| **tsqx**（可选，仅 Python 后端） | 使用 Python 后端或 `auto` 回退到 Python 时需要：`pip install tsqx`（上游发行包）；若需可编辑安装，请先克隆 [vEnhance/tsqx](https://github.com/vEnhance/tsqx)，再在**上游仓库**执行 `pip install -e .` |
+| **tsqx**（可选，仅 Python 后端） | 使用 Python 后端或 `auto` 回退到 Python 时需要：`pip install git+https://github.com/vEnhance/tsqx.git@v2.0.0`（上游发行包）；若需可编辑安装，请先克隆 [vEnhance/tsqx](https://github.com/vEnhance/tsqx)，再在**上游仓库**执行 `pip install -e .` |
 | **Asymptote** | `brew install asymptote` (macOS) / `apt install asymptote` (Linux) / [Windows 安装程序](https://asymptote.sourceforge.io/) |
 | **Poppler** | `brew install poppler`（macOS）/ `apt install poppler-utils`（Linux）；持久预览和 SVG/PNG 导出需要 |
 | **VS Code** | ≥ 1.109.0 |
@@ -123,7 +123,7 @@
 
 主要配色包括 Okabe–Ito（`okabe-ito`，默认）、Catppuccin Latte（`latte`）、Paul Tol Muted（`tol-muted`）、MATLAB Legacy ColorOrder（`matlab`）及 ColorMath（`colormath`），同时保留兼容预设（`okabe-ito-v1`、`classic`、`print`、`flexoki`、`slides`、`evan`）与 `none`。
 
-启用主题且通过 `tsqx.themeScriptPath`（支持 `${workspaceFolder}` 和 `${fileDirname}`）、`TSQX_THEME_SCRIPT` 或工作区上级目录自动发现找到 `book/scripts/tsqx_theme.py` 时，扩展会将原始 `.asy` 通过管道交给 `tsqx_theme.py --from-asy --theme <theme>` 后处理，并在调用 `asy` 时跳过 `-autoimport ldgeo`（避免重复定义）；主题解析为 `none` 时完全跳过该脚本。未克隆 `tsqx-book` 的独立 Marketplace 用户会自动回退到插件内置的 `assets/ldgeo.asy`。
+启用主题且通过 `tsqx.themeScriptPath`（支持 `${workspaceFolder}` 和 `${fileDirname}`）、`TSQX_THEME_SCRIPT` 或工作区上级目录自动发现找到 `book/scripts/tsqx_theme.py` 时，扩展会将原始 `.asy` 通过管道交给 `tsqx_theme.py --from-asy --theme <theme>` 后处理，并在调用 `asy` 时跳过 `-autoimport ldgeo`（避免重复定义）；主题解析为 `none` 时完全跳过该脚本。未克隆 `tsqx-guide` 的独立 Marketplace 用户会自动回退到插件内置的 `assets/ldgeo.asy`。
 
 普通图自动使用 `none`。工作区内的 `.tsqxrc.json` 可写入 `{"fileThemes":{"figures/fig1.tsqx":"classic"}}` 固定单图主题，移动文件时同步更新相对路径。待证关系用 `claim`，辅助构造用 `aux`，原生命名色始终可用。
 
@@ -139,7 +139,7 @@
 
 ## 语言辅助
 
-函数代码补全和 Hover 的帮助信息包含 [TSQX 中文语法参考](https://github.com/YZDame/tsqx-book/blob/main/book/docs/syntax-reference.md) 与 [语义化主题指南](https://github.com/YZDame/tsqx-book/blob/main/book/docs/theme-guide.md) 的入口。
+函数代码补全和 Hover 的帮助信息包含 [TSQX 中文语法参考](https://yzdame.github.io/tsqx-guide/syntax.html) 与 [语义化主题指南](https://yzdame.github.io/tsqx-guide/themes.html) 的入口。
 
 补全内容包括有文档依据的 TSQX 与 `ldgeo.asy` 几何函数、当前文档已定义的点、语义令牌（`given`、`aux`、`key`、`circ`、`fill1` 等）以及颜色与画笔样式。悬停会显示函数签名、语义角色说明或最近一次点定义；“大纲”视图列出点定义；“转到定义”可跟踪当前文件中的点引用。编辑器还会在描边样式前缺少 `/` 时给出实时诊断警告，并在键入时实时求值 `ldgeo.asy` 几何不变量断言（`check_perp`、`check_parallel`、`check_collinear`、`check_cyclic`、`check_on_circle`、`check_equal_dist`）。
 
@@ -177,7 +177,8 @@ npm run smoke:export -- /path/to/file.pdf
 例如：
 
 ```bash
-npm run smoke:compile -- /path/to/tsqx-book/book/examples/figures/fig1.tsqx
+TSQX_THEME=okabe-ito TSQX_THEME_SCRIPT=/path/to/tsqx-guide/book/scripts/tsqx_theme.py \
+npm run smoke:compile -- /path/to/tsqx-guide/book/examples/figures/fig1.tsqx
 ```
 
 发布流程见 [docs/RELEASE.md](./docs/RELEASE.md)。纯 TypeScript 可复用核心与浏览器构建入口（`tsqx-compiler/core`、`tsqx-compiler/core/browser`、`npm run bench:core`）说明见 [docs/CORE_ARCHITECTURE.md](./docs/CORE_ARCHITECTURE.md)。

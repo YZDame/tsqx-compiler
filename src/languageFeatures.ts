@@ -11,8 +11,8 @@ import {
 } from './languageModel';
 
 const WORD_PATTERN = /[A-Za-z][A-Za-z0-9_']*/;
-const HANDBOOK_URL = 'https://github.com/YZDame/tsqx-book/blob/main/book/docs/syntax-reference.md';
-const THEME_GUIDE_URL = 'https://github.com/YZDame/tsqx-book/blob/main/book/docs/theme-guide.md';
+const HANDBOOK_URL = 'https://yzdame.github.io/tsqx-guide/syntax.html';
+const THEME_GUIDE_URL = 'https://yzdame.github.io/tsqx-guide/themes.html';
 
 const definitionCache = new Map<string, { version: number; definitions: TsqxDefinition[] }>();
 

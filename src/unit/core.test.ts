@@ -299,13 +299,9 @@ test('minimal source patches preserve formatting/comments/CRLF and undo byte-for
   assert.equal(stale.diagnostic?.code, DIAGNOSTIC_CODES.PATCH_PRECONDITION_FAILED);
 });
 
-test('real sibling tsqx-book figures validate cleanly through core analyzeTsqx (when present)', () => {
-  const candidates = [
-    path.resolve(__dirname, '../../../tsqx-book/examples/figures'),
-    path.resolve(__dirname, '../../../tsqx-book/book/examples/figures'),
-  ];
-  const figDir = candidates.find(dir => fs.existsSync(dir));
-  if (!figDir) {
+test('real sibling tsqx-guide figures validate cleanly through core analyzeTsqx (when present)', () => {
+  const figDir = path.resolve(__dirname, '../../../tsqx-guide/book/examples/figures');
+  if (!fs.existsSync(figDir)) {
     return;
   }
 
@@ -337,4 +333,25 @@ test('real sibling tsqx-book figures validate cleanly through core analyzeTsqx (
     assert.equal(fig8.supported, false);
     assert.ok(fig8.diagnostics.some(d => d.code === DIAGNOSTIC_CODES.UNSUPPORTED_RAW_ASYMPTOTE && d.fallbackRequired));
   }
+});
+
+test('native evaluation refuses fractional path indices and discarded Asymptote arguments', () => {
+  const source = 'A = (0,0)\nB = (2,0)\n';
+  assert.equal(analyzeTsqx(source + '!pair M = point(A--B,1);').supported, true);
+  for (const raw of ['pair M = point(A--B,0.5);', 'draw(A--B,red,Arrow);', 'pair M = A B;']) {
+    const result = analyzeTsqx(source + '!' + raw);
+    assert.equal(result.supported, false, raw);
+    assert.equal(result.svg, undefined);
+  }
+});
+
+test('editing preserves header trivia and rejects invalid tokens, numbers and offsets', () => {
+  const source = 'A  NE   d = (0,0)\r\n';
+  const change = (direction: string) => createEditPatch(source, { kind: 'setLabelDirection', targetIdOrSymbol: 'A', direction });
+  assert.equal(change('S').source, 'A  S   d = (0,0)\r\n');
+  for (const token of ['NNE', '2NS', '..R.']) {
+    assert.equal(change(token).ok, false);
+  }
+  assert.equal(createEditPatch(source, { kind: 'setFreePoint', targetIdOrSymbol: 'A', value: { kind: 'coords', x: NaN, y: 1 } }).ok, false);
+  assert.equal(applyTextPatches(source, [{ startOffset: NaN, endOffset: 0, expectedText: '', newText: 'x' }]).ok, false);
 });

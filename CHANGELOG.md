@@ -4,6 +4,16 @@ All notable changes to the TSQX Compiler extension will be documented in this fi
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-31
+
+### Added
+- Drag labels and free points in the preview with reversible source edits and dependency recalculation.
+- Inspect geometric objects and edit semantic styles.
+- Check geometric constraints and detect degenerate constructions.
+
+### Changed
+- Restore the original 0.8.0 icon in the extension and README files.
+
 ## [0.9.0] - 2026-12-31
 
 ### Added

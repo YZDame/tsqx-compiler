@@ -164,6 +164,8 @@
 
 对于纯 TSQX + `ldgeo` 图形，持久 Webview 预览默认由内置 2D 几何引擎与持久化 Computer Modern TeX 字形轮廓缓存直接驱动（< 2 ms 内存直推内联 SVG），支持键入即预览、点击图形跳转源码行，并保持缩放与滚动位置。正式 `.pdf` 编译结合语义级内容寻址缓存（Tier 0）与常驻温热 Asymptote 工作进程 / 多核并行工作区批处理（Tier 2），亦可通过 `"tsqx.pdfEngine": "fast"` 开启亚毫秒直出 PDF 1.4。平滑路径（`..`）和内置引擎无法处理的原生 Asymptote 语句交由 Asymptote + Poppler 预览。含 `!` 语句或启用自定义 `ldgeo.asy` 的图形跳过产物缓存和 Asymptote 进程池，从源文件目录解析依赖。需要直接检查正式 PDF 时，可使用 **TSQX: 打开生成的 PDF**。
 
+在**即时 SVG**模式下，可直接拖动可编辑点的数学标签调整方向角（按住 `Shift` 可按 1° 微调；拉远后自动写入 `rRdeg` 径向偏移，原为 `NE` 等方位词时在 45° 倍数上自动保留方位词）。松手后仅通过可撤销的 `WorkspaceEdit` 最小修改该标签的方向区间，保留注释、空白与全部几何定义（支持 Undo/Redo）。轻点标签可跳转到对应源码行，按 `Esc` 取消拖拽或清除选中，按 `Backspace` / `Delete` 将显式方向重置为默认，点击顶部模式徽章（`已编译 SVG` / `即时 SVG`）可在只读正式预览与交互式预览之间切换。由 `~triangle` / `~regular` 模板生成以及原生 Asymptote 语句定义的标签会明确标为只读。
+
 ## 开发
 
 ```bash

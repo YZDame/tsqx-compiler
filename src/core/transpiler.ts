@@ -428,14 +428,15 @@ export function parseTsqxDocument(source: string, options: TranspileOptions = {}
           let searchFrom = code.indexOf(kind) + kind.length;
           for (let i = 0; i < Math.min(names.length, positions.length); i += 1) {
             const rawName = names[i];
-            const foundIdx = code.indexOf(rawName, searchFrom);
+            const displayRaw = rawName.replaceAll('_prime', "'").replaceAll('_asterisk', '&');
+            const foundIdx = code.indexOf(displayRaw, searchFrom);
             const nameStart = foundIdx >= 0 ? foundIdx : searchFrom;
-            searchFrom = nameStart + rawName.length;
+            searchFrom = nameStart + displayRaw.length;
             specialPoints.push({
               id: nextPointId(rawName, pointCounts),
-              name: rawName,
+              name: displayRaw,
               asyName: rawName,
-              nameSpan: makeSpan(lineInfo, nameStart, nameStart + rawName.length),
+              nameSpan: makeSpan(lineInfo, nameStart, nameStart + displayRaw.length),
               angleDeg: positions[i],
             });
           }

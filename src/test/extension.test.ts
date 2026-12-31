@@ -2,6 +2,8 @@ import * as assert from 'assert';
 import * as vscode from 'vscode';
 import { createDiagnosticEntries } from '../diagnostics';
 import { PreviewManager } from '../previewManager';
+import { applyLabelDirectionEdit } from '../labelSync';
+import { evaluateTsqxNative, renderNativeSvg } from '../nativeEngine';
 import { TsqxSidebarProvider } from '../sidebarProvider';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -340,6 +342,110 @@ fs.writeFileSync(${JSON.stringify(converted)}, '');
 				tab.label === 'TSQX Preview: revision.tsqx'
 			);
 			if (tabs.length) { await vscode.window.tabGroups.close(tabs); }
+			await fs.promises.rm(directory, { recursive: true, force: true });
+		}
+	});
+
+	test('renders editable and read-only label metadata in instant preview without zoom buttons', async () => {
+		const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'tsqx-label-preview-'));
+		const sourcePath = path.join(directory, 'labels.tsqx');
+		const source = '~triangle A B C\nM = midpoint A--B\n';
+		const evaluated = evaluateTsqxNative(source, { theme: 'none', extraArgs: ['-p'] });
+		assert.strictEqual(evaluated.supported, true);
+		assert.ok(evaluated.scene);
+		const { svg } = renderNativeSvg(evaluated.scene);
+		assert.match(svg, /data-tsqx-editable="true"/);
+		assert.match(svg, /data-tsqx-target-id="[^"]+"/);
+		assert.match(svg, /data-tsqx-editable="false"/);
+		assert.match(svg, /data-tsqx-readonly-reason="template-generated"/);
+
+		const manager = new PreviewManager();
+		try {
+			manager.showInstant(sourcePath, {
+				supported: true,
+				svg,
+				checks: [],
+				points: {},
+				theme: 'none',
+				elapsedMs: 0,
+			}, undefined, 1);
+			const panel = manager['panels'].get(sourcePath);
+			assert.ok(panel);
+			assert.doesNotMatch(panel.webview.html, /<button|zoomIn|zoomOut|getElementById\('(?:actual|fit)'\)/);
+			assert.match(panel.webview.html, /id="viewport" tabindex="0"/);
+			assert.match(panel.webview.html, /id="modeBadge"/);
+			assert.match(panel.webview.html, /id="dragBadge"/);
+			assert.match(panel.webview.html, /setLabelDirection/);
+		} finally {
+			manager.dispose();
+			await fs.promises.rm(directory, { recursive: true, force: true });
+		}
+	});
+
+	test('applies reversible label edits with version and read-only guards', async () => {
+		const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'tsqx-label-sync-'));
+		const uri = vscode.Uri.file(path.join(directory, 'drag.tsqx'));
+		const original = '# keep comment\n~triangle A B C\nM = midpoint A--B\nM--C\n';
+		await fs.promises.writeFile(uri.fsPath, original);
+		const evaluated = evaluateTsqxNative(original, { theme: 'none', extraArgs: ['-p'] });
+		assert.strictEqual(evaluated.supported, true);
+		assert.ok(evaluated.scene);
+		const editableLabel = evaluated.scene.labels.find(label => label.editable && label.targetId);
+		const templateLabel = evaluated.scene.labels.find(label => label.readOnlyReason === 'template-generated');
+		assert.ok(editableLabel?.targetId, 'Expected editable point label');
+		assert.ok(templateLabel, 'Expected read-only template label');
+
+		const document = await vscode.workspace.openTextDocument(uri);
+		await vscode.window.showTextDocument(document);
+		try {
+			const stale = await applyLabelDirectionEdit(document, {
+				targetId: editableLabel.targetId,
+				direction: 'NW',
+				documentVersion: document.version + 1,
+			}, ['-p']);
+			assert.strictEqual(stale.applied, false);
+			assert.strictEqual(stale.changed, false);
+			assert.strictEqual(stale.reason, 'stale-version');
+			assert.strictEqual(document.getText(), original);
+
+			const readOnly = await applyLabelDirectionEdit(document, {
+				targetId: templateLabel.targetId ?? 'point:A',
+				direction: 'NE',
+				documentVersion: document.version,
+			}, ['-p']);
+			assert.strictEqual(readOnly.applied, false);
+			assert.strictEqual(readOnly.changed, false);
+			assert.strictEqual(readOnly.reason, 'unsupported');
+			assert.strictEqual(document.getText(), original);
+
+			const applied = await applyLabelDirectionEdit(document, {
+				targetId: editableLabel.targetId,
+				direction: 'NW',
+				documentVersion: document.version,
+			}, ['-p']);
+			assert.strictEqual(applied.applied, true);
+			assert.strictEqual(applied.changed, true);
+			assert.strictEqual(applied.patchCount, 1);
+			const updated = document.getText();
+			assert.ok(updated.includes('# keep comment'));
+			assert.ok(updated.includes('~triangle A B C'));
+			assert.ok(updated.includes('M--C'));
+			assert.match(updated, /\bNW\b/);
+			assert.notStrictEqual(updated, original);
+
+			await vscode.commands.executeCommand('undo');
+			assert.strictEqual(document.getText(), original);
+			await vscode.commands.executeCommand('redo');
+			assert.strictEqual(document.getText(), updated);
+			await vscode.commands.executeCommand('undo');
+			assert.strictEqual(document.getText(), original);
+		} finally {
+			const tabs = vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab =>
+				tab.input instanceof vscode.TabInputText && tab.input.uri.toString() === uri.toString()
+			);
+			if (tabs.length) {
+				await vscode.window.tabGroups.close(tabs, true);
+			}
 			await fs.promises.rm(directory, { recursive: true, force: true });
 		}
 	});

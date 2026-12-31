@@ -19,9 +19,17 @@ import {
   TranspileSyntaxError,
   type ParsedDrawStatement,
   type ParsedPointStatement,
+  type ParsedRawStatement,
+  type ParsedSpecialStatement,
   type ParsedTsqxDocument,
 } from './transpiler.js';
-import type { CoreDiagnostic, DependencyGraph, GlyphProvider, SourceSpan } from './types.js';
+import type {
+  CoreDiagnostic,
+  DependencyGraph,
+  GlyphProvider,
+  LabelEditReadOnlyReason,
+  SourceSpan,
+} from './types.js';
 
 export { NAMED_COLORS, parseSizeToPt, semanticPens, type PenValue };
 
@@ -104,6 +112,10 @@ export interface NativeLabel {
   readonly pointName?: string;
   readonly sourceLine: number;
   readonly sourceSpan?: SourceSpan;
+  readonly targetId?: string;
+  readonly editable?: boolean;
+  readonly readOnlyReason?: LabelEditReadOnlyReason;
+  readonly directionText?: string;
 }
 
 export interface NativeAssertionFailure {
@@ -543,6 +555,8 @@ class EvalContext {
   readonly labelCounts = new Map<string, number>();
   readonly pointByLine = new Map<number, ParsedPointStatement>();
   readonly drawByLine = new Map<number, ParsedDrawStatement>();
+  readonly specialByLine = new Map<number, ParsedSpecialStatement>();
+  readonly rawByLine = new Map<number, ParsedRawStatement>();
   themeSpec: ThemeSpec;
   widthPt: number;
   dotFactor: number;
@@ -554,6 +568,10 @@ class EvalContext {
           this.pointByLine.set(stmt.line, stmt);
         } else if (stmt.kind === 'draw') {
           this.drawByLine.set(stmt.line, stmt);
+        } else if (stmt.kind === 'special') {
+          this.specialByLine.set(stmt.line, stmt);
+        } else if (stmt.kind === 'raw') {
+          this.rawByLine.set(stmt.line, stmt);
         }
       }
     }
@@ -1533,6 +1551,36 @@ function executeStatement(line: string, sourceLine: number, ctx: EvalContext): v
     if (tex !== undefined) {
       const idx = ctx.labelCounts.get(idKey) ?? 0;
       ctx.labelCounts.set(idKey, idx + 1);
+      let targetId: string | undefined;
+      let editable = false;
+      let readOnlyReason: LabelEditReadOnlyReason | undefined = 'unsupported-syntax';
+      let directionText: string | undefined;
+
+      if (ptStmt) {
+        targetId = ptStmt.id;
+        editable = ptStmt.label;
+        readOnlyReason = ptStmt.label ? undefined : 'no-label';
+        directionText = ptStmt.directionText;
+      } else {
+        const specialStmt = ctx.specialByLine.get(sourceLine);
+        if (specialStmt) {
+          const normalizedPointName = pointName?.replaceAll("'", '_prime').replaceAll('&', '_asterisk');
+          const matched = specialStmt.points.find(
+            p => p.name === pointName || (normalizedPointName !== undefined && p.asyName === normalizedPointName)
+          );
+          targetId = matched?.id ?? specialStmt.id;
+          editable = false;
+          readOnlyReason = 'template-generated';
+        } else {
+          const rawStmt = ctx.rawByLine.get(sourceLine);
+          if (rawStmt) {
+            targetId = rawStmt.id;
+            editable = false;
+            readOnlyReason = 'raw-asymptote';
+          }
+        }
+      }
+
       ctx.labels.push({
         id: `label:${idKey}:${idx}`,
         tex,
@@ -1543,6 +1591,10 @@ function executeStatement(line: string, sourceLine: number, ctx: EvalContext): v
         pointName,
         sourceLine,
         sourceSpan: ptStmt?.directionSpan ?? ptStmt?.nameSpan,
+        targetId,
+        editable,
+        readOnlyReason,
+        directionText,
       });
     }
     return;
@@ -1819,18 +1871,34 @@ export function renderNativeSvg(scene: NativeScene, glyphCache?: GlyphProvider):
     const offsetPt = Math.max(7.5, l.fontSizePt * 0.85);
     const lx = cx + dirVec.x * offsetPt;
     const ly = cy - dirVec.y * offsetPt;
+    const labelAttrs = [
+      `data-tsqx-line="${l.sourceLine}"`,
+      `data-tsqx-id="${escapeXml(l.id)}"`,
+      'data-tsqx-kind="label"',
+      `data-tsqx-editable="${l.editable ? 'true' : 'false'}"`,
+      `data-tsqx-anchor-x="${cx.toFixed(3)}"`,
+      `data-tsqx-anchor-y="${cy.toFixed(3)}"`,
+      `data-tsqx-offset-pt="${offsetPt.toFixed(3)}"`,
+      `data-tsqx-label-x="${lx.toFixed(3)}"`,
+      `data-tsqx-label-y="${ly.toFixed(3)}"`,
+      l.targetId ? `data-tsqx-target-id="${escapeXml(l.targetId)}"` : '',
+      l.readOnlyReason ? `data-tsqx-readonly-reason="${escapeXml(l.readOnlyReason)}"` : '',
+      l.directionText ? `data-tsqx-dir-token="${escapeXml(l.directionText)}"` : '',
+      l.pointName ? `data-tsqx-point-name="${escapeXml(l.pointName)}"` : '',
+    ].filter(Boolean).join(' ');
     const glyph = glyphCache?.get(l.tex, l.fontSizePt);
     if (glyph) {
       if (glyph.defs) {
         defsChunks.push(glyph.defs);
       }
+      const hitRect = `<rect x="-2" y="-2" width="${(glyph.widthPt + 4).toFixed(2)}" height="${(glyph.heightPt + 4).toFixed(2)}" fill="transparent" pointer-events="all"/>`;
       bodyChunks.push(
-        `<g transform="translate(${(lx - glyph.widthPt / 2).toFixed(2)},${(ly - glyph.heightPt / 2).toFixed(2)})" style="color:${l.color}" data-tsqx-line="${l.sourceLine}" data-tsqx-id="${escapeXml(l.id)}" data-tsqx-kind="label">${glyph.body}</g>`
+        `<g transform="translate(${(lx - glyph.widthPt / 2).toFixed(2)},${(ly - glyph.heightPt / 2).toFixed(2)})" style="color:${l.color}" ${labelAttrs}>${hitRect}${glyph.body}</g>`
       );
     } else {
       missingLabels.push(l.tex);
       bodyChunks.push(
-        `<text x="${lx.toFixed(2)}" y="${(ly + l.fontSizePt * 0.34).toFixed(2)}" font-family="'Latin Modern Math','STIX Two Math','Cambria Math','Times New Roman',Georgia,serif" font-style="italic" font-size="${l.fontSizePt}" text-anchor="middle" fill="${l.color}" data-tsqx-line="${l.sourceLine}" data-tsqx-id="${escapeXml(l.id)}" data-tsqx-kind="label">${formatFallbackMathLabel(l.tex)}</text>`
+        `<text x="${lx.toFixed(2)}" y="${(ly + l.fontSizePt * 0.34).toFixed(2)}" font-family="'Latin Modern Math','STIX Two Math','Cambria Math','Times New Roman',Georgia,serif" font-style="italic" font-size="${l.fontSizePt}" text-anchor="middle" fill="${l.color}" ${labelAttrs}>${formatFallbackMathLabel(l.tex)}</text>`
       );
     }
   }

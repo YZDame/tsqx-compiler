@@ -99,4 +99,22 @@ test('browser ESM core produces identical scene, SVG, diagnostics, dependencies,
   const editable = 'P 45 = (1, 2) # note\nM = midpoint P--(0, 0)\nP--M / aux\n';
   const intent = { kind: 'setFreePoint' as const, targetIdOrSymbol: 'P', value: { kind: 'coords' as const, x: 2.5, y: -1.5 } };
   assert.deepEqual(browserCore.createEditPatch(editable, intent), nodeCore.createEditPatch(editable, intent));
+
+  assert.equal(browserCore.isCompassDirection('NE'), nodeCore.isCompassDirection('NE'));
+  assert.equal(browserCore.isCompassDirection('45'), nodeCore.isCompassDirection('45'));
+  assert.deepEqual(
+    browserCore.encodeLabelDirection(15, 0, { offsetPt: 8.5, preferCompass: true }),
+    nodeCore.encodeLabelDirection(15, 0, { offsetPt: 8.5, preferCompass: true })
+  );
+  const labelIntent = { kind: 'setLabelDirection' as const, targetIdOrSymbol: 'point:M', direction: '2R135' };
+  assert.deepEqual(
+    browserCore.createEditPatch(editable, labelIntent),
+    nodeCore.createEditPatch(editable, labelIntent)
+  );
+  const analyzedNode = nodeCore.analyzeTsqx(editable);
+  const analyzedBrowser = browserCore.analyzeTsqx(editable);
+  assert.deepEqual(
+    analyzedBrowser.scene?.labels.map(l => ({ targetId: l.targetId, editable: l.editable, directionText: l.directionText })),
+    analyzedNode.scene?.labels.map(l => ({ targetId: l.targetId, editable: l.editable, directionText: l.directionText }))
+  );
 });

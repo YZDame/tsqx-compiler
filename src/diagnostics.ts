@@ -7,6 +7,9 @@ export function createSourceLintDiagnostics(sourceText: string): vscode.Diagnost
     const range = new vscode.Range(warning.line, warning.start, warning.line, warning.end);
     const diagnostic = new vscode.Diagnostic(range, warning.message, vscode.DiagnosticSeverity.Warning);
     diagnostic.source = 'TSQX Compiler (lint)';
+    if (warning.code) {
+      diagnostic.code = warning.code;
+    }
     return diagnostic;
   });
 }

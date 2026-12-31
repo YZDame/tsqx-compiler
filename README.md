@@ -180,7 +180,7 @@ Example:
 npm run smoke:compile -- /path/to/tsqx-book/book/examples/figures/fig1.tsqx
 ```
 
-Release workflow details are documented in [docs/RELEASE.md](./docs/RELEASE.md).
+Release workflow details are documented in [docs/RELEASE.md](./docs/RELEASE.md). The reusable pure TypeScript core and browser build (`tsqx-compiler/core`, `tsqx-compiler/core/browser`, `npm run bench:core`) are documented in [docs/CORE_ARCHITECTURE.md](./docs/CORE_ARCHITECTURE.md).
 
 ## How It Works
 

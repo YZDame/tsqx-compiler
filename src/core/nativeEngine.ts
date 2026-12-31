@@ -1,4 +1,4 @@
-import { buildDependencyGraph } from './dependency.js';
+import { buildDependencyGraph, getTransitiveDependents } from './dependency.js';
 import { classifyEvalError, createAssertionDiagnostic, createSyntaxDiagnostic } from './diagnostics.js';
 import {
   DASHED,
@@ -28,6 +28,9 @@ import type {
   DependencyGraph,
   GlyphProvider,
   LabelEditReadOnlyReason,
+  NativeIntersectionRecord,
+  NativeSceneLayout,
+  PointEditReadOnlyReason,
   SourceSpan,
 } from './types.js';
 
@@ -100,6 +103,11 @@ export interface NativeDot {
   readonly pointName?: string;
   readonly sourceLine: number;
   readonly sourceSpan?: SourceSpan;
+  readonly targetId?: string;
+  readonly editable?: boolean;
+  readonly freePointKind?: 'coords' | 'dir';
+  readonly readOnlyReason?: PointEditReadOnlyReason;
+  readonly dependentCount?: number;
 }
 
 export interface NativeLabel {
@@ -140,6 +148,7 @@ export interface NativeScene {
   readonly dots: readonly NativeDot[];
   readonly labels: readonly NativeLabel[];
   readonly points: Record<string, Pair2D>;
+  readonly intersections?: readonly NativeIntersectionRecord[];
 }
 
 export interface NativeEvaluateResult {
@@ -153,10 +162,15 @@ export interface NativeEvaluateResult {
   readonly scene?: NativeScene;
 }
 
+export interface RenderNativeSvgOptions {
+  readonly fixedLayout?: NativeSceneLayout;
+}
+
 export interface NativeSvgOutput {
   readonly svg: string;
   readonly missingLabels: readonly string[];
   readonly fontSizePt: number;
+  readonly layout: NativeSceneLayout;
 }
 
 const RAD = Math.PI / 180;
@@ -219,6 +233,9 @@ function incenter(A: Pair2D, B: Pair2D, C: Pair2D): Pair2D {
   const b = abs2(sub(C, A));
   const c = abs2(sub(A, B));
   const s = a + b + c;
+  if (s < 1e-14) {
+    throw new Error('Degenerate triangle: coincident points have no finite incenter');
+  }
   return pt((a * A.x + b * B.x + c * C.x) / s, (a * A.y + b * B.y + c * C.y) / s);
 }
 
@@ -227,6 +244,9 @@ function excenter(A: Pair2D, B: Pair2D, C: Pair2D): Pair2D {
   const b = abs2(sub(C, A));
   const c = abs2(sub(A, B));
   const s = -a + b + c;
+  if (Math.abs(s) < 1e-14) {
+    throw new Error('Degenerate triangle: collinear points have no finite excenter');
+  }
   return pt((-a * A.x + b * B.x + c * C.x) / s, (-a * A.y + b * B.y + c * C.y) / s);
 }
 
@@ -553,10 +573,32 @@ class EvalContext {
   readonly shapeLineCounts = new Map<number, number>();
   readonly dotCounts = new Map<string, number>();
   readonly labelCounts = new Map<string, number>();
+  readonly intersections: NativeIntersectionRecord[] = [];
+  readonly intersectionCounts = new Map<string, number>();
   readonly pointByLine = new Map<number, ParsedPointStatement>();
   readonly drawByLine = new Map<number, ParsedDrawStatement>();
   readonly specialByLine = new Map<number, ParsedSpecialStatement>();
   readonly rawByLine = new Map<number, ParsedRawStatement>();
+
+  recordIntersection(
+    sourceLine: number,
+    op: NativeIntersectionRecord['op'],
+    point: Pair2D,
+    candidates: readonly Pair2D[],
+    selectedIndex: number
+  ): void {
+    const prefix = `L${sourceLine}:${op}`;
+    const ordinal = this.intersectionCounts.get(prefix) ?? 0;
+    this.intersectionCounts.set(prefix, ordinal + 1);
+    this.intersections.push({
+      key: `${prefix}:${ordinal}`,
+      sourceLine,
+      op,
+      point: { x: point.x, y: point.y },
+      candidates: candidates.map(c => ({ x: c.x, y: c.y })),
+      selectedIndex,
+    });
+  }
   themeSpec: ThemeSpec;
   widthPt: number;
   dotFactor: number;
@@ -816,6 +858,7 @@ class EvalContext {
         if (!hits[idx]) {
           throw new Error(`${fn}: insufficient path intersections (found ${hits.length})`);
         }
+        this.recordIntersection(sourceLine, fn, hits[idx], hits, idx);
         return { kind: 'pair', x: hits[idx].x, y: hits[idx].y };
       }
       case 'rotate': {
@@ -849,6 +892,7 @@ class EvalContext {
         if (hits.length === 0) {
           throw new Error('ldgeo.other: paths do not intersect');
         }
+        let bestIdx = 0;
         let best = hits[0];
         let bestDist = abs2(sub(best, X));
         for (let i = 1; i < hits.length; i += 1) {
@@ -856,11 +900,13 @@ class EvalContext {
           if (d > bestDist) {
             bestDist = d;
             best = hits[i];
+            bestIdx = i;
           }
         }
         if (bestDist <= 1e-7) {
           throw new Error('ldgeo.other: only found intersection coinciding with X');
         }
+        this.recordIntersection(sourceLine, 'other', best, hits, bestIdx);
         return { kind: 'pair', x: best.x, y: best.y };
       }
       case 'otherPt': {
@@ -886,6 +932,7 @@ class EvalContext {
         if (hits.length === 0) {
           throw new Error('ldgeo.otherPt: line does not intersect curve');
         }
+        let bestIdx = 0;
         let best = hits[0];
         let bestDist = abs2(sub(best, A));
         for (let i = 1; i < hits.length; i += 1) {
@@ -893,11 +940,13 @@ class EvalContext {
           if (d > bestDist) {
             bestDist = d;
             best = hits[i];
+            bestIdx = i;
           }
         }
         if (bestDist <= 1e-7) {
           throw new Error('ldgeo.otherPt: only found intersection coinciding with A');
         }
+        this.recordIntersection(sourceLine, 'otherPt', best, hits, bestIdx);
         return { kind: 'pair', x: best.x, y: best.y };
       }
       case 'perpPt': {
@@ -941,8 +990,11 @@ class EvalContext {
         }
         const ang = Math.acos(Math.min(1, r / d)) * DEG;
         const base = Math.atan2(P.y - O.y, P.x - O.x) * DEG;
-        const theta = branch === 1 ? base + ang : base - ang;
-        const res = add(O, scalePt(r, dirDeg(theta)));
+        const c1 = add(O, scalePt(r, dirDeg(base + ang)));
+        const c2 = add(O, scalePt(r, dirDeg(base - ang)));
+        const selectedIdx = branch === 1 ? 0 : 1;
+        const res = selectedIdx === 0 ? c1 : c2;
+        this.recordIntersection(sourceLine, 'tangentPtR', res, [c1, c2], selectedIdx);
         return { kind: 'pair', x: res.x, y: res.y };
       }
       case 'tangentPt': {
@@ -1015,6 +1067,9 @@ class EvalContext {
         const r2 = this.asReal(args[3]);
         const halfLen = args[4] ? this.asReal(args[4]) : 1.6;
         const d = abs2(sub(O2, O1));
+        if (d < 1e-12) {
+          throw new Error('Degenerate radical axis: concentric circles have identical centers');
+        }
         const u = scalePt(1 / d, sub(O2, O1));
         const x = (d * d + r1 * r1 - r2 * r2) / (2 * d);
         const footPt = add(O1, scalePt(x, u));
@@ -1538,6 +1593,41 @@ function executeStatement(line: string, sourceLine: number, ctx: EvalContext): v
       const radiusPt = (ctx.dotFactor * (pen?.width ?? ctx.themeSpec.defaultWidth)) / 2;
       const idx = ctx.dotCounts.get(idKey) ?? 0;
       ctx.dotCounts.set(idKey, idx + 1);
+      let dotTargetId: string | undefined;
+      let dotEditable = false;
+      let freePointKind: 'coords' | 'dir' | undefined;
+      let dotReadOnlyReason: PointEditReadOnlyReason | undefined = 'unsupported-syntax';
+
+      if (ptStmt) {
+        dotTargetId = ptStmt.id;
+        if (ptStmt.freePoint) {
+          dotEditable = true;
+          freePointKind = ptStmt.freePoint.kind;
+          dotReadOnlyReason = undefined;
+        } else {
+          dotEditable = false;
+          dotReadOnlyReason = 'constructed';
+        }
+      } else {
+        const specialStmt = ctx.specialByLine.get(sourceLine);
+        if (specialStmt) {
+          const normalizedPointName = pointName?.replaceAll("'", '_prime').replaceAll('&', '_asterisk');
+          const matched = specialStmt.points.find(
+            p => p.name === pointName || (normalizedPointName !== undefined && p.asyName === normalizedPointName)
+          );
+          dotTargetId = matched?.id ?? specialStmt.id;
+          dotEditable = false;
+          dotReadOnlyReason = 'template-generated';
+        } else {
+          const rawStmt = ctx.rawByLine.get(sourceLine);
+          if (rawStmt) {
+            dotTargetId = rawStmt.id;
+            dotEditable = false;
+            dotReadOnlyReason = 'raw-asymptote';
+          }
+        }
+      }
+
       ctx.dots.push({
         id: `dot:${idKey}:${idx}`,
         point,
@@ -1546,6 +1636,10 @@ function executeStatement(line: string, sourceLine: number, ctx: EvalContext): v
         pointName,
         sourceLine,
         sourceSpan: ptStmt?.nameSpan,
+        targetId: dotTargetId,
+        editable: dotEditable,
+        freePointKind,
+        readOnlyReason: dotReadOnlyReason,
       });
     }
     if (tex !== undefined) {
@@ -1690,6 +1784,12 @@ export function evaluateTsqxNative(
     };
   }
 
+  const dotsWithDependents: NativeDot[] = ctx.dots.map(dot => (
+    dot.targetId
+      ? { ...dot, dependentCount: getTransitiveDependents(dependencies, dot.targetId).length }
+      : dot
+  ));
+
   return {
     supported: true,
     assertions: ctx.assertions,
@@ -1702,9 +1802,10 @@ export function evaluateTsqxNative(
       fontSizePt: ctx.themeSpec.fontSizePt,
       textColor: ctx.themeSpec.defaultColor,
       shapes: ctx.shapes,
-      dots: ctx.dots,
+      dots: dotsWithDependents,
       labels: ctx.labels,
       points: ctx.points,
+      intersections: ctx.intersections,
     },
   };
 }
@@ -1812,8 +1913,12 @@ function formatFallbackMathLabel(tex: string): string {
     .replace(/'/g, '′');
 }
 
-export function renderNativeSvg(scene: NativeScene, glyphCache?: GlyphProvider): NativeSvgOutput {
-  const layout = computeLayout(scene, glyphCache);
+export function renderNativeSvg(
+  scene: NativeScene,
+  glyphCache?: GlyphProvider,
+  options?: RenderNativeSvgOptions
+): NativeSvgOutput {
+  const layout = options?.fixedLayout ?? computeLayout(scene, glyphCache);
   const tx = (x: number) => (x - layout.minX) * layout.scale + layout.margin;
   const ty = (y: number) => (layout.maxY - y) * layout.scale + layout.margin;
 
@@ -1857,9 +1962,25 @@ export function renderNativeSvg(scene: NativeScene, glyphCache?: GlyphProvider):
   }
 
   for (const d of scene.dots) {
+    const cx = tx(d.point.x);
+    const cy = ty(d.point.y);
     const ptAttr = d.pointName ? ` data-point="${escapeXml(d.pointName)}"` : '';
+    const dotAttrs = [
+      `data-tsqx-line="${d.sourceLine}"`,
+      `data-tsqx-id="${escapeXml(d.id)}"`,
+      'data-tsqx-kind="dot"',
+      `data-tsqx-editable="${d.editable ? 'true' : 'false'}"`,
+      `data-tsqx-world-x="${d.point.x.toFixed(4)}"`,
+      `data-tsqx-world-y="${d.point.y.toFixed(4)}"`,
+      d.targetId ? `data-tsqx-target-id="${escapeXml(d.targetId)}"` : '',
+      d.freePointKind ? `data-tsqx-free-kind="${d.freePointKind}"` : '',
+      d.readOnlyReason ? `data-tsqx-readonly-reason="${escapeXml(d.readOnlyReason)}"` : '',
+      d.pointName ? `data-tsqx-point-name="${escapeXml(d.pointName)}"` : '',
+      d.dependentCount !== undefined ? `data-tsqx-dependents="${d.dependentCount}"` : '',
+    ].filter(Boolean).join(' ');
+    const hitRect = `<rect x="${(cx - 6).toFixed(2)}" y="${(cy - 6).toFixed(2)}" width="12" height="12" fill="transparent" pointer-events="all"/>`;
     bodyChunks.push(
-      `<circle cx="${tx(d.point.x).toFixed(3)}" cy="${ty(d.point.y).toFixed(3)}" r="${d.radiusPt.toFixed(3)}" fill="${d.color}" data-tsqx-line="${d.sourceLine}" data-tsqx-id="${escapeXml(d.id)}" data-tsqx-kind="dot"${ptAttr}/>`
+      `<g ${dotAttrs}>${hitRect}<circle cx="${cx.toFixed(3)}" cy="${cy.toFixed(3)}" r="${d.radiusPt.toFixed(3)}" fill="${d.color}"${ptAttr}/></g>`
     );
   }
 
@@ -1905,14 +2026,14 @@ export function renderNativeSvg(scene: NativeScene, glyphCache?: GlyphProvider):
 
   const defsBlock = defsChunks.length > 0 ? `<defs>${defsChunks.join('')}</defs>` : '';
   const svg = [
-    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${layout.width.toFixed(2)}pt" height="${layout.height.toFixed(2)}pt" viewBox="0 0 ${layout.width.toFixed(2)} ${layout.height.toFixed(2)}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${layout.width.toFixed(2)}pt" height="${layout.height.toFixed(2)}pt" viewBox="0 0 ${layout.width.toFixed(2)} ${layout.height.toFixed(2)}" data-tsqx-min-x="${layout.minX.toFixed(6)}" data-tsqx-max-y="${layout.maxY.toFixed(6)}" data-tsqx-scale="${layout.scale.toFixed(6)}" data-tsqx-margin="${layout.margin.toFixed(3)}">`,
     defsBlock,
     `<rect width="100%" height="100%" fill="#FFFFFF"/>`,
     ...bodyChunks,
     '</svg>',
   ].filter(Boolean).join('\n');
 
-  return { svg, missingLabels, fontSizePt: scene.fontSizePt };
+  return { svg, missingLabels, fontSizePt: scene.fontSizePt, layout };
 }
 
 function hexToPdfRgb(hex: string): string {

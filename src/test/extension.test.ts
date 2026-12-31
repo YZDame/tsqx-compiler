@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { createDiagnosticEntries } from '../diagnostics';
 import { PreviewManager } from '../previewManager';
 import { applyLabelDirectionEdit } from '../labelSync';
+import { applyFreePointEdit } from '../pointSync';
 import { evaluateTsqxNative, renderNativeSvg } from '../nativeEngine';
 import { TsqxSidebarProvider } from '../sidebarProvider';
 import * as fs from 'fs';
@@ -437,6 +438,118 @@ fs.writeFileSync(${JSON.stringify(converted)}, '');
 			assert.strictEqual(document.getText(), original);
 			await vscode.commands.executeCommand('redo');
 			assert.strictEqual(document.getText(), updated);
+			await vscode.commands.executeCommand('undo');
+			assert.strictEqual(document.getText(), original);
+		} finally {
+			const tabs = vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab =>
+				tab.input instanceof vscode.TabInputText && tab.input.uri.toString() === uri.toString()
+			);
+			if (tabs.length) {
+				await vscode.window.tabGroups.close(tabs, true);
+			}
+			await fs.promises.rm(directory, { recursive: true, force: true });
+		}
+	});
+
+	test('renders free, constructed, and template dot metadata with SVG transform attrs without zoom buttons', async () => {
+		const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'tsqx-point-preview-'));
+		const sourcePath = path.join(directory, 'points.tsqx');
+		const source = '~triangle A B C\nP = (0.5, 0.5)\nQ = dir 120\nM = midpoint P--Q\n';
+		const evaluated = evaluateTsqxNative(source, { theme: 'none', extraArgs: ['-p'] });
+		assert.strictEqual(evaluated.supported, true);
+		assert.ok(evaluated.scene);
+		const { svg } = renderNativeSvg(evaluated.scene);
+		assert.match(svg, /<svg[^>]*data-tsqx-scale="[^"]+"/);
+		assert.match(svg, /data-tsqx-kind="dot"[^>]*data-tsqx-editable="true"[^>]*data-tsqx-free-kind="coords"/);
+		assert.match(svg, /data-tsqx-kind="dot"[^>]*data-tsqx-editable="true"[^>]*data-tsqx-free-kind="dir"/);
+		assert.match(svg, /data-tsqx-kind="dot"[^>]*data-tsqx-editable="false"[^>]*data-tsqx-readonly-reason="constructed"/);
+		assert.match(svg, /data-tsqx-kind="dot"[^>]*data-tsqx-editable="false"[^>]*data-tsqx-readonly-reason="template-generated"/);
+
+		const manager = new PreviewManager();
+		try {
+			manager.showInstant(sourcePath, {
+				supported: true,
+				svg,
+				checks: [],
+				points: {},
+				theme: 'none',
+				elapsedMs: 0,
+			}, undefined, 1);
+			const panel = manager['panels'].get(sourcePath);
+			assert.ok(panel);
+			assert.doesNotMatch(panel.webview.html, /<button|zoomIn|zoomOut|getElementById\('(?:actual|fit)'\)/);
+			assert.match(panel.webview.html, /id="viewport" tabindex="0"/);
+			assert.match(panel.webview.html, /dragFreePointStart/);
+			assert.match(panel.webview.html, /dragFreePointCommit/);
+		} finally {
+			manager.dispose();
+			await fs.promises.rm(directory, { recursive: true, force: true });
+		}
+	});
+
+	test('applies reversible free-point edits for coords and dir with version and read-only guards', async () => {
+		const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'tsqx-point-sync-'));
+		const uri = vscode.Uri.file(path.join(directory, 'free.tsqx'));
+		const original = '# keep comment\n~triangle A B C\nP = (0.5, 0.5) # free coords\nQ = dir 120 # free dir\nM = midpoint P--Q # constructed\nP--M\n';
+		await fs.promises.writeFile(uri.fsPath, original);
+
+		const document = await vscode.workspace.openTextDocument(uri);
+		await vscode.window.showTextDocument(document);
+		try {
+			const stale = await applyFreePointEdit(document, {
+				targetId: 'point:P',
+				value: { kind: 'coords', x: 1, y: 2, precision: 2 },
+				documentVersion: document.version + 1,
+			}, ['-p']);
+			assert.strictEqual(stale.applied, false);
+			assert.strictEqual(stale.reason, 'stale-version');
+			assert.strictEqual(document.getText(), original);
+
+			const readOnlyTemplate = await applyFreePointEdit(document, {
+				targetId: 'point:A',
+				value: { kind: 'coords', x: 1, y: 2, precision: 2 },
+				documentVersion: document.version,
+			}, ['-p']);
+			assert.strictEqual(readOnlyTemplate.applied, false);
+			assert.strictEqual(readOnlyTemplate.reason, 'unsupported');
+
+			const readOnlyConstructed = await applyFreePointEdit(document, {
+				targetId: 'point:M',
+				value: { kind: 'coords', x: 1, y: 2, precision: 2 },
+				documentVersion: document.version,
+			}, ['-p']);
+			assert.strictEqual(readOnlyConstructed.applied, false);
+			assert.strictEqual(readOnlyConstructed.reason, 'unsupported');
+			assert.strictEqual(document.getText(), original);
+
+			const editedCoords = await applyFreePointEdit(document, {
+				targetId: 'point:P',
+				value: { kind: 'coords', x: 1.25, y: -0.5, precision: 2 },
+				documentVersion: document.version,
+			}, ['-p']);
+			assert.strictEqual(editedCoords.applied, true);
+			assert.strictEqual(editedCoords.changed, true);
+			const afterCoords = document.getText();
+			assert.ok(afterCoords.includes('# keep comment'));
+			assert.ok(afterCoords.includes('P = (1.25, -0.5) # free coords'));
+			assert.ok(afterCoords.includes('M = midpoint P--Q # constructed'));
+
+			const editedDir = await applyFreePointEdit(document, {
+				targetId: 'point:Q',
+				value: { kind: 'dir', angleDeg: 90, precision: 0 },
+				documentVersion: document.version,
+			}, ['-p']);
+			assert.strictEqual(editedDir.applied, true);
+			assert.strictEqual(editedDir.changed, true);
+			const afterDir = document.getText();
+			assert.ok(afterDir.includes('Q = dir 90 # free dir'));
+
+			await vscode.commands.executeCommand('undo');
+			assert.strictEqual(document.getText(), afterCoords);
+			await vscode.commands.executeCommand('undo');
+			assert.strictEqual(document.getText(), original);
+			await vscode.commands.executeCommand('redo');
+			assert.strictEqual(document.getText(), afterCoords);
 			await vscode.commands.executeCommand('undo');
 			assert.strictEqual(document.getText(), original);
 		} finally {

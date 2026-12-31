@@ -117,4 +117,56 @@ test('browser ESM core produces identical scene, SVG, diagnostics, dependencies,
     analyzedBrowser.scene?.labels.map(l => ({ targetId: l.targetId, editable: l.editable, directionText: l.directionText })),
     analyzedNode.scene?.labels.map(l => ({ targetId: l.targetId, editable: l.editable, directionText: l.directionText }))
   );
+  assert.deepEqual(
+    analyzedBrowser.scene?.dots.map(d => ({
+      targetId: d.targetId,
+      editable: d.editable,
+      freePointKind: d.freePointKind,
+      readOnlyReason: d.readOnlyReason,
+      dependentCount: d.dependentCount,
+    })),
+    analyzedNode.scene?.dots.map(d => ({
+      targetId: d.targetId,
+      editable: d.editable,
+      freePointKind: d.freePointKind,
+      readOnlyReason: d.readOnlyReason,
+      dependentCount: d.dependentCount,
+    }))
+  );
+  assert.match(analyzedBrowser.svg ?? '', /data-tsqx-min-x="/);
+  assert.match(analyzedBrowser.svg ?? '', /data-tsqx-scale="/);
+
+  assert.deepEqual(
+    browserCore.encodeFreePointValue('coords', 1.234, -2.567, { fineStep: false }),
+    nodeCore.encodeFreePointValue('coords', 1.234, -2.567, { fineStep: false })
+  );
+  assert.deepEqual(
+    browserCore.encodeFreePointValue('dir', 1, 1, { fineStep: true }),
+    nodeCore.encodeFreePointValue('dir', 1, 1, { fineStep: true })
+  );
+  const nodeSession = nodeCore.createFreePointDragSession(editable, 'point:P');
+  const browserSession = browserCore.createFreePointDragSession(editable, 'point:P');
+  assert.equal(browserSession.ok, true);
+  assert.equal(nodeSession.ok, true);
+  if (nodeSession.ok && browserSession.ok) {
+    assert.deepEqual(browserSession.session.initialLayout, nodeSession.session.initialLayout);
+    const nFrame = nodeSession.session.previewAt(2.5, -1.5);
+    const bFrame = browserSession.session.previewAt(2.5, -1.5);
+    assert.equal(bFrame.ok, nFrame.ok);
+    if (nFrame.ok && bFrame.ok) {
+      assert.equal(bFrame.svg, nFrame.svg);
+      assert.equal(bFrame.patchedSource, nFrame.patchedSource);
+      assert.deepEqual(bFrame.branchSwitches, nFrame.branchSwitches);
+    }
+  }
+  const prevHits = [
+    { key: 'L1:IP:0', sourceLine: 1, op: 'IP' as const, point: { x: 0, y: 1 }, candidates: [{ x: 0, y: 1 }, { x: 0, y: -1 }], selectedIndex: 0 },
+  ];
+  const swappedHits = [
+    { key: 'L1:IP:0', sourceLine: 1, op: 'IP' as const, point: { x: 0, y: -1 }, candidates: [{ x: 0, y: -1 }, { x: 0, y: 1 }], selectedIndex: 0 },
+  ];
+  assert.deepEqual(
+    browserCore.detectIntersectionBranchSwitches(prevHits, swappedHits),
+    nodeCore.detectIntersectionBranchSwitches(prevHits, swappedHits)
+  );
 });

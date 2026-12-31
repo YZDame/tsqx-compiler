@@ -200,7 +200,7 @@ suite('Extension Test Suite', () => {
 			.flatMap(hover => hover.contents)
 			.find(content => content instanceof vscode.MarkdownString);
 		assert.ok(builtinHover instanceof vscode.MarkdownString);
-		assert.ok(builtinHover.value.includes('book/docs/syntax-reference.md'));
+		assert.ok(builtinHover.value.includes('yzdame.github.io/tsqx-guide/syntax.html'));
 		assert.match(builtinHover.value, /refl P A B/);
 
 		const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>(

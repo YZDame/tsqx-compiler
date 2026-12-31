@@ -45,7 +45,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
 
 ## TSQX Ecosystem
 
-- **Chinese handbook and examples:** [tsqx-book](https://github.com/YZDame/tsqx-book) ([syntax reference](https://github.com/YZDame/tsqx-book/blob/main/book/docs/syntax-reference.md))
+- **Chinese handbook and examples:** [TSQX Guide](https://yzdame.github.io/tsqx-guide/) ([syntax reference](https://yzdame.github.io/tsqx-guide/syntax.html))
 - **AI-assisted figure generation:** [tsqx-gen-skill](https://github.com/YZDame/tsqx-gen-skill)
 - **Language implementation:** [vEnhance/tsqx](https://github.com/vEnhance/tsqx) (upstream)
 
@@ -59,7 +59,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
 
 | Tool | Install |
 |------|---------|
-| **tsqx** (optional, Python backend only) | Needed for the Python backend or when `auto` falls back to it: `pip install tsqx` (upstream package); for editable installation clone [vEnhance/tsqx](https://github.com/vEnhance/tsqx), then run `pip install -e .` **there** |
+| **tsqx** (optional, Python backend only) | Needed for the Python backend or when `auto` falls back to it: `pip install git+https://github.com/vEnhance/tsqx.git@v2.0.0` (upstream package); for editable installation clone [vEnhance/tsqx](https://github.com/vEnhance/tsqx), then run `pip install -e .` **there** |
 | **Asymptote** | `brew install asymptote` (macOS) / `apt install asymptote` (Linux) / [Windows installer](https://asymptote.sourceforge.io/) |
 | **Poppler** | `brew install poppler` (macOS) / `apt install poppler-utils` (Linux); required for persistent preview and SVG/PNG export |
 | **VS Code** | ≥ 1.109.0 |
@@ -130,7 +130,7 @@ In the default `okabe-ito` palette, use `circ2` for auxiliary circles (solid #00
 
 Available primary palettes include Okabe–Ito (`okabe-ito`, default), Catppuccin Latte (`latte`), Paul Tol Muted (`tol-muted`), MATLAB Legacy ColorOrder (`matlab`), and ColorMath (`colormath`), alongside compatibility presets (`okabe-ito-v1`, `classic`, `print`, `flexoki`, `slides`, `evan`) and `none`.
 
-When a theme is active and `book/scripts/tsqx_theme.py` is configured via `tsqx.themeScriptPath` (supporting `${workspaceFolder}` and `${fileDirname}`), `TSQX_THEME_SCRIPT`, or workspace ancestor auto-discovery, the extension pipes raw `.asy` through `tsqx_theme.py --from-asy --theme <theme>` and runs `asy` without `-autoimport ldgeo` (avoiding duplicate definitions). When `theme` resolves to `none`, `tsqx_theme.py` is bypassed completely. Standalone Marketplace users without a `tsqx-book` checkout fall back gracefully to the bundled `assets/ldgeo.asy`.
+When a theme is active and `book/scripts/tsqx_theme.py` is configured via `tsqx.themeScriptPath` (supporting `${workspaceFolder}` and `${fileDirname}`), `TSQX_THEME_SCRIPT`, or workspace ancestor auto-discovery, the extension pipes raw `.asy` through `tsqx_theme.py --from-asy --theme <theme>` and runs `asy` without `-autoimport ldgeo` (avoiding duplicate definitions). When `theme` resolves to `none`, `tsqx_theme.py` is bypassed completely. Standalone Marketplace users without a `tsqx-guide` checkout fall back gracefully to the bundled `assets/ldgeo.asy`.
 
 Auto leaves plain diagrams unthemed. Pin individual sources by relative path with `{"fileThemes":{"figures/fig1.tsqx":"classic"}}` in a workspace ancestor `.tsqxrc.json`. Update pins when moving files. Use `claim` for an unproved relation, `aux` for construction. Native color names remain available.
 
@@ -146,7 +146,7 @@ When the first TSQX editor opens, the extension offers to run setup. It checks t
 
 ## Language Assistance
 
-Builtin function completion and hover help include links to the [TSQX syntax reference](https://github.com/YZDame/tsqx-book/blob/main/book/docs/syntax-reference.md) and [theme guide](https://github.com/YZDame/tsqx-book/blob/main/book/docs/theme-guide.md).
+Builtin function completion and hover help include links to the [TSQX syntax reference](https://yzdame.github.io/tsqx-guide/syntax.html) and [theme guide](https://yzdame.github.io/tsqx-guide/themes.html).
 
 Completion includes documented TSQX and `ldgeo.asy` geometry functions, points already defined in the current document, semantic theme tokens (`given`, `aux`, `key`, `circ`, `fill1`, ...), colors, and pen styles. Hover shows function signatures, semantic role descriptions, or the nearest preceding point definition. The editor also reports live lint warnings when a pen separator `/` is missing before stroke styles, and evaluates `ldgeo.asy` geometric invariant assertions (`check_perp`, `check_parallel`, `check_collinear`, `check_cyclic`, `check_on_circle`, `check_equal_dist`) live as you type.
 
@@ -184,10 +184,11 @@ npm run smoke:export -- /path/to/file.pdf
 Example:
 
 ```bash
-npm run smoke:compile -- /path/to/tsqx-book/book/examples/figures/fig1.tsqx
+TSQX_THEME=okabe-ito TSQX_THEME_SCRIPT=/path/to/tsqx-guide/book/scripts/tsqx_theme.py \
+npm run smoke:compile -- /path/to/tsqx-guide/book/examples/figures/fig1.tsqx
 ```
 
-Release workflow details are documented in [docs/RELEASE.md](./docs/RELEASE.md).
+Release workflow details are documented in [docs/RELEASE.md](./docs/RELEASE.md). The reusable pure TypeScript core and browser build (`tsqx-compiler/core`, `tsqx-compiler/core/browser`, `npm run bench:core`) are documented in [docs/CORE_ARCHITECTURE.md](./docs/CORE_ARCHITECTURE.md).
 
 ## How It Works
 

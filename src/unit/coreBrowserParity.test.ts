@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import * as nodeCore from '../core';
+
+test('browser ESM bundle contains zero Node/VS Code/Electron/SwiftUI references', () => {
+  const browserDir = path.resolve(__dirname, '../../out-browser');
+  assert.ok(fs.existsSync(browserDir), 'Expected out-browser/ to be built by npm run compile');
+  const jsFiles = fs.readdirSync(browserDir).filter(f => f.endsWith('.js')).sort();
+  assert.ok(jsFiles.length >= 10, `Expected core ESM modules, found ${jsFiles.length}`);
+
+  const forbidden = [
+    /\bfrom\s+['"]node:/,
+    /\bfrom\s+['"]vscode['"]/,
+    /\bfrom\s+['"]electron['"]/i,
+    /\bSwiftUI\b/,
+    /\brequire\s*\(/,
+    /\bBuffer\b/,
+    /\bprocess\b/,
+    /\b__dirname\b/,
+    /\b__filename\b/,
+  ];
+  for (const file of jsFiles) {
+    const content = fs.readFileSync(path.join(browserDir, file), 'utf8');
+    for (const re of forbidden) {
+      assert.equal(re.test(content), false, `${file} matched forbidden pattern ${re}`);
+    }
+  }
+});
+
+test('browser ESM core produces identical scene, SVG, diagnostics, dependencies, and patches as Node core', async () => {
+  const browserEntry = path.resolve(__dirname, '../../out-browser/browser.js');
+  // Keep dynamic ESM import opaque to TypeScript CJS compilation.
+  const dynamicImport = new Function('u', 'return import(u);') as (url: string) => Promise<typeof nodeCore>;
+  const browserCore = await dynamicImport(pathToFileURL(browserEntry).href);
+
+  const corpus = [
+    {
+      name: 'triangle-and-labels',
+      source: '~triangle A B C\nH 165 = orthocenter A B C\nO 15 = circumcenter A B C\nD 270 = foot H B C\ncircumcircle A B C / circ\nA--B--C--cycle / fill1 / given\nO--H / key\nrightanglemark A D C / mark\n',
+    },
+    {
+      name: 'circles-intersections',
+      source: 'O = (0, 0)\nA = (1, 0)\n!path w = circle(O, 1);\nX = IP (CR A 1) (CR O 1)\nY = OP (CR A 1) (CR O 1)\nw / circ\nX--Y / key\n',
+    },
+    {
+      name: 'degeneracy-collinear',
+      source: 'A = (0, 0)\nB = (1, 0)\nC = (2, 0)\nO = circumcenter A B C\nO--A\n',
+    },
+    {
+      name: 'failing-assertion',
+      source: 'A = (0, 0)\nB = (2, 0)\nC = (1, 1)\n!check_perp(A, B, A, C, "not perp");\nA--B--C--cycle / given\n',
+    },
+    {
+      name: 'legacy-evan',
+      source: '~triangle A B C\nA--B / maintri\nB--C / claim\n',
+    },
+    {
+      name: 'smooth-fallback',
+      source: '~triangle A B C\nA..B..C\n',
+    },
+    {
+      name: 'imperative-fallback',
+      source: '~triangle A B C\n!for (int i = 0; i < 3; ++i) draw((i, 0)--(i, 1));\n',
+    },
+  ];
+
+  for (const item of corpus) {
+    const opts = { theme: item.name === 'legacy-evan' ? 'evan' as const : 'auto' as const, extraArgs: ['-p'] };
+    const n = nodeCore.analyzeTsqx(item.source, opts);
+    const b = browserCore.analyzeTsqx(item.source, opts);
+
+    assert.equal(b.apiVersion, n.apiVersion, item.name);
+    assert.equal(b.supported, n.supported, item.name);
+    assert.equal(b.theme, n.theme, item.name);
+    assert.equal(b.fallbackReason, n.fallbackReason, item.name);
+    assert.equal(b.transpiled?.asy, n.transpiled?.asy, item.name);
+    assert.deepEqual(
+      b.transpiled ? [...b.transpiled.lineMap.entries()] : undefined,
+      n.transpiled ? [...n.transpiled.lineMap.entries()] : undefined,
+      item.name
+    );
+    assert.deepEqual(b.transpiled?.literalSpans, n.transpiled?.literalSpans, item.name);
+    assert.deepEqual(b.scene, n.scene, item.name);
+    assert.equal(b.svg, n.svg, item.name);
+    assert.deepEqual(b.missingLabels, n.missingLabels, item.name);
+    assert.deepEqual(b.dependencies, n.dependencies, item.name);
+    assert.deepEqual(b.diagnostics, n.diagnostics, item.name);
+
+    if (b.scene) {
+      const pdfBytes = browserCore.renderNativePdfBytes(b.scene);
+      assert.ok(pdfBytes instanceof Uint8Array);
+      assert.ok(new TextDecoder().decode(pdfBytes).startsWith('%PDF-1.4\n'));
+    }
+  }
+
+  const editable = 'P 45 = (1, 2) # note\nM = midpoint P--(0, 0)\nP--M / aux\n';
+  const intent = { kind: 'setFreePoint' as const, targetIdOrSymbol: 'P', value: { kind: 'coords' as const, x: 2.5, y: -1.5 } };
+  assert.deepEqual(browserCore.createEditPatch(editable, intent), nodeCore.createEditPatch(editable, intent));
+});

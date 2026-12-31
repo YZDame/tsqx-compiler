@@ -31,6 +31,21 @@
   ],
   "main": "./out/extension.js",
   "l10n": "./l10n",
+  "exports": {
+    ".": "./out/extension.js",
+    "./core": {
+      "types": "./out-browser/index.d.ts",
+      "import": "./out-browser/index.js",
+      "require": "./out/core/index.js",
+      "default": "./out/core/index.js"
+    },
+    "./core/browser": {
+      "types": "./out-browser/browser.d.ts",
+      "import": "./out-browser/browser.js",
+      "default": "./out-browser/browser.js"
+    },
+    "./package.json": "./package.json"
+  },
   "files": [
     "assets/",
     "images/",
@@ -39,6 +54,8 @@
     "out/*.js",
     "package.nls.json",
     "package.nls.zh-cn.json",
+    "out/core/*.js",
+    "out-browser/",
     "snippets/",
     "syntaxes/",
     "CHANGELOG.md",
@@ -509,7 +526,9 @@
   },
   "scripts": {
     "vscode:prepublish": "npm run compile",
-    "compile": "tsc -p ./",
+    "compile": "tsc -p ./ && npm run build:browser",
+    "build:browser": "node ./scripts/build-browser-core.mjs",
+    "bench:core": "node ./scripts/bench-core.mjs",
     "watch": "tsc -watch -p ./",
     "check": "npm run compile && npm run lint && npm test",
     "pretest": "npm run compile && npm run lint",

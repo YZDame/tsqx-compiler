@@ -46,7 +46,7 @@ class TsqxCompletionProvider implements vscode.CompletionItemProvider {
       const completion = new vscode.CompletionItem(item.name, vscode.CompletionItemKind.Function);
       completion.detail = item.signature;
       completion.documentation = new vscode.MarkdownString(
-        `${item.description}\n\n[TSQX syntax reference](${HANDBOOK_URL})`
+        `${vscode.l10n.t(item.description)}\n\n[${vscode.l10n.t('TSQX syntax reference')}](${HANDBOOK_URL})`
       );
       completion.insertText = new vscode.SnippetString(item.snippet);
       return completion;
@@ -63,15 +63,15 @@ class TsqxCompletionProvider implements vscode.CompletionItemProvider {
     }
     for (const token of TSQX_SEMANTIC_TOKENS) {
       const completion = new vscode.CompletionItem(token.name, vscode.CompletionItemKind.Color);
-      completion.detail = `[ldgeo theme] ${token.role}`;
+      completion.detail = vscode.l10n.t('[ldgeo theme] {0}', vscode.l10n.t(token.role));
       completion.documentation = new vscode.MarkdownString(
-        `${token.description}\n\n[TSQX theme guide](${THEME_GUIDE_URL})`
+        `${vscode.l10n.t(token.description)}\n\n[${vscode.l10n.t('TSQX theme guide')}](${THEME_GUIDE_URL})`
       );
       items.push(completion);
     }
     for (const color of TSQX_COLORS) {
       const completion = new vscode.CompletionItem(color, vscode.CompletionItemKind.Color);
-      completion.detail = 'TSQX / Asymptote pen';
+      completion.detail = vscode.l10n.t('TSQX / Asymptote pen');
       items.push(completion);
     }
     return items;
@@ -89,14 +89,14 @@ class TsqxHoverProvider implements vscode.HoverProvider {
     if (builtin) {
       const markdown = new vscode.MarkdownString();
       markdown.appendCodeblock(builtin.signature, 'tsqx');
-      markdown.appendMarkdown(`\n${builtin.description}\n\n[TSQX syntax reference](${HANDBOOK_URL})`);
+      markdown.appendMarkdown(`\n${vscode.l10n.t(builtin.description)}\n\n[${vscode.l10n.t('TSQX syntax reference')}](${HANDBOOK_URL})`);
       return new vscode.Hover(markdown, range);
     }
     const semanticToken = findSemanticToken(word);
     if (semanticToken) {
       const markdown = new vscode.MarkdownString();
       markdown.appendCodeblock(semanticToken.name, 'tsqx');
-      markdown.appendMarkdown(`\n**${semanticToken.role}** — ${semanticToken.description}\n\n[TSQX theme guide](${THEME_GUIDE_URL})`);
+      markdown.appendMarkdown(`\n**${vscode.l10n.t(semanticToken.role)}** — ${vscode.l10n.t(semanticToken.description)}\n\n[${vscode.l10n.t('TSQX theme guide')}](${THEME_GUIDE_URL})`);
       return new vscode.Hover(markdown, range);
     }
     const definition = findDefinition(getCachedDefinitions(document), word, position.line);
@@ -105,7 +105,7 @@ class TsqxHoverProvider implements vscode.HoverProvider {
     }
     const markdown = new vscode.MarkdownString();
     markdown.appendCodeblock(`${definition.name} = ${definition.expression}`, 'tsqx');
-    markdown.appendMarkdown(`\nDefined on line ${definition.line + 1}.`);
+    markdown.appendMarkdown(`\n${vscode.l10n.t('Defined on line {0}.', definition.line + 1)}`);
     return new vscode.Hover(markdown, range);
   }
 }

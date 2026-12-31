@@ -99,7 +99,7 @@ function getWarmWorker(asyPath: string, ldgeoPath: string): WarmAsyWorker | unde
 export function activate(context: vscode.ExtensionContext) {
 	extensionContext = context;
 	// Output channel for detailed logs
-	outputChannel = vscode.window.createOutputChannel('TSQX Compiler');
+	outputChannel = vscode.window.createOutputChannel(vscode.l10n.t('TSQX Compiler'));
 	context.subscriptions.push(outputChannel);
 
 	// Diagnostics
@@ -258,7 +258,9 @@ export function activate(context: vscode.ExtensionContext) {
 					useThemeCache: true,
 				});
 				if (!result.success || !fs.existsSync(result.asyPath)) {
-					vscode.window.showErrorMessage(`Failed to generate ASY: ${result.errors[0] || 'unknown error'}`);
+					vscode.window.showErrorMessage(
+						vscode.l10n.t('Failed to generate ASY: {0}', result.errors[0] || vscode.l10n.t('unknown error'))
+					);
 					return;
 				}
 			}
@@ -319,7 +321,9 @@ export function activate(context: vscode.ExtensionContext) {
 				: vscode.ConfigurationTarget.Global;
 			await config.update('autoCompileOnSave', !current, target);
 			vscode.window.showInformationMessage(
-				`TSQX auto-compile on save: ${!current ? 'enabled' : 'disabled'}`
+				!current
+					? vscode.l10n.t('TSQX auto-compile on save: enabled')
+					: vscode.l10n.t('TSQX auto-compile on save: disabled')
 			);
 			settingsView.refresh();
 		})
@@ -332,7 +336,7 @@ export function activate(context: vscode.ExtensionContext) {
 			if (editor) {
 				await vscode.languages.setTextDocumentLanguage(editor.document, 'tsqx');
 				refreshSourceLint(editor.document);
-				vscode.window.showInformationMessage('File language set to TSQX');
+				vscode.window.showInformationMessage(vscode.l10n.t('File language set to TSQX'));
 			}
 		})
 	);
@@ -458,13 +462,13 @@ function resolveFilePath(uri?: vscode.Uri): string | undefined {
 	}
 	const editor = vscode.window.activeTextEditor;
 	if (!editor) {
-		vscode.window.showWarningMessage('No file is open');
+		vscode.window.showWarningMessage(vscode.l10n.t('No file is open'));
 		return undefined;
 	}
 	const filePath = editor.document.uri.fsPath;
 	if (path.extname(filePath).toLowerCase() !== '.tsqx' && editor.document.languageId !== 'tsqx') {
 		vscode.window.showWarningMessage(
-			'Current file is not a TSQX file. Use "TSQX: Set Current File as TSQX" to mark it.'
+			vscode.l10n.t('Current file is not a TSQX file. Use "TSQX: Set Current File as TSQX" to mark it.')
 		);
 		return undefined;
 	}
@@ -597,7 +601,7 @@ async function performCompile(
 			if (isPreviewCurrent()) {
 				previewManager.showError(
 					filePath,
-					'Compilation failed — showing the previous successful preview. Check Problems or Compiler Output.'
+					vscode.l10n.t('Compilation failed — showing the previous successful preview. Check Problems or Compiler Output.')
 				);
 			}
 			outputChannel.appendLine(`✗ Compilation failed`);
@@ -605,11 +609,12 @@ async function performCompile(
 				outputChannel.appendLine(`  Error: ${err}`);
 			}
 			if (notifyUser) {
+				const showOutputLabel = vscode.l10n.t('Show Output');
 				vscode.window.showErrorMessage(
-					`TSQX compilation failed: ${result.errors[0] || 'unknown error'}`,
-					'Show Output'
+					vscode.l10n.t('TSQX compilation failed: {0}', result.errors[0] || vscode.l10n.t('unknown error')),
+					showOutputLabel
 				).then(choice => {
-					if (choice === 'Show Output') {
+					if (choice === showOutputLabel) {
 						outputChannel.show();
 					}
 				});
@@ -625,12 +630,12 @@ async function performCompile(
 		if (isPreviewCurrent()) {
 			previewManager.showError(
 				filePath,
-				'Compilation failed — showing the previous successful preview. Check Compiler Output.'
+				vscode.l10n.t('Compilation failed — showing the previous successful preview. Check Compiler Output.')
 			);
 		}
 		outputChannel.appendLine(`✗ Unexpected error: ${e.message}`);
 		if (notifyUser) {
-			vscode.window.showErrorMessage(`TSQX error: ${e.message}`);
+			vscode.window.showErrorMessage(vscode.l10n.t('TSQX error: {0}', e.message));
 		}
 		return undefined;
 	} finally {
@@ -641,7 +646,7 @@ async function performCompile(
 
 async function compileWorkspace(): Promise<void> {
 	if (!vscode.workspace.workspaceFolders) {
-		vscode.window.showWarningMessage('Open a folder or workspace before compiling all TSQX files.');
+		vscode.window.showWarningMessage(vscode.l10n.t('Open a folder or workspace before compiling all TSQX files.'));
 		return;
 	}
 	const files = await vscode.workspace.findFiles(
@@ -649,7 +654,7 @@ async function compileWorkspace(): Promise<void> {
 		'**/{.git,node_modules}/**'
 	);
 	if (files.length === 0) {
-		vscode.window.showInformationMessage('No TSQX files were found in this workspace.');
+		vscode.window.showInformationMessage(vscode.l10n.t('No TSQX files were found in this workspace.'));
 		return;
 	}
 
@@ -662,7 +667,7 @@ async function compileWorkspace(): Promise<void> {
 
 	await vscode.window.withProgress({
 		location: vscode.ProgressLocation.Notification,
-		title: 'Compiling TSQX workspace',
+		title: vscode.l10n.t('Compiling TSQX workspace'),
 		cancellable: true,
 	}, async (progress, token) => {
 		const workspaceAbort = new AbortController();
@@ -751,7 +756,7 @@ async function compileWorkspace(): Promise<void> {
 					compiledPreviewSourceHashes.set(pdfPath, sourceHash);
 					await refreshOpenPreview(filePath, { pdfPath, cacheKey, isPreviewCurrent });
 					progress.report({
-						message: `${vscode.workspace.asRelativePath(file)} (cached)`,
+						message: vscode.l10n.t('{0} (cached)', vscode.workspace.asRelativePath(file)),
 						increment: 100 / files.length,
 					});
 				} else if (fileLdgeoPath === ldgeoPath && config.get<string>('asyPath', 'asy') === asyPath) {
@@ -839,16 +844,23 @@ async function compileWorkspace(): Promise<void> {
 	});
 
 	const elapsedMs = Date.now() - startedAt;
-	const cacheNote = cachedCount > 0 ? ` (${cachedCount} cached)` : '';
-	const summary = `${succeeded} succeeded${cacheNote}, ${failed} failed${cancelled ? ', cancelled' : ''} in ${elapsedMs}ms.`;
-	outputChannel.appendLine(`Workspace compilation: ${summary}`);
+	const cacheNote = cachedCount > 0 ? vscode.l10n.t(' ({0} cached)', cachedCount) : '';
+	const summary = cancelled
+		? vscode.l10n.t('{0} succeeded{1}, {2} failed, cancelled in {3}ms.', succeeded, cacheNote, failed, elapsedMs)
+		: vscode.l10n.t('{0} succeeded{1}, {2} failed in {3}ms.', succeeded, cacheNote, failed, elapsedMs);
+	const logCacheNote = cachedCount > 0 ? ` (${cachedCount} cached)` : '';
+	outputChannel.appendLine(`Workspace compilation: ${succeeded} succeeded${logCacheNote}, ${failed} failed${cancelled ? ', cancelled' : ''} in ${elapsedMs}ms.`);
 	if (failed > 0) {
-		const choice = await vscode.window.showWarningMessage(`TSQX workspace compilation finished: ${summary}`, 'Show Output');
-		if (choice === 'Show Output') {
+		const showOutputLabel = vscode.l10n.t('Show Output');
+		const choice = await vscode.window.showWarningMessage(
+			vscode.l10n.t('TSQX workspace compilation finished: {0}', summary),
+			showOutputLabel
+		);
+		if (choice === showOutputLabel) {
 			outputChannel.show(true);
 		}
 	} else {
-		vscode.window.showInformationMessage(`TSQX workspace compilation finished: ${summary}`);
+		vscode.window.showInformationMessage(vscode.l10n.t('TSQX workspace compilation finished: {0}', summary));
 	}
 }
 
@@ -860,23 +872,24 @@ async function cleanArtifacts(uri?: vscode.Uri): Promise<void> {
 	const { asyPath, pdfPath } = getConfiguredOutputPaths(filePath);
 	const existing = [asyPath, pdfPath].filter(file => fs.existsSync(file));
 	if (existing.length === 0) {
-		vscode.window.showInformationMessage('No generated TSQX artifacts were found for this file.');
+		vscode.window.showInformationMessage(vscode.l10n.t('No generated TSQX artifacts were found for this file.'));
 		return;
 	}
 	const relativeNames = existing.map(file => vscode.workspace.asRelativePath(file)).join(', ');
+	const deleteLabel = vscode.l10n.t('Delete');
 	const confirmation = await vscode.window.showWarningMessage(
-		`Delete generated artifacts: ${relativeNames}?`,
+		vscode.l10n.t('Delete generated artifacts: {0}?', relativeNames),
 		{ modal: true },
-		'Delete'
+		deleteLabel
 	);
-	if (confirmation !== 'Delete') {
+	if (confirmation !== deleteLabel) {
 		return;
 	}
 	await Promise.all(existing.map(file => fs.promises.rm(file, { force: true })));
 	diagnosticCollection.delete(vscode.Uri.file(asyPath));
 	previewManager.close(filePath);
 	await fs.promises.rm(getPreviewSvgPath(filePath), { force: true });
-	vscode.window.showInformationMessage(`Deleted ${existing.length} generated TSQX artifact(s).`);
+	vscode.window.showInformationMessage(vscode.l10n.t('Deleted {0} generated TSQX artifact(s).', existing.length));
 }
 
 async function runSetupWizard(context: vscode.ExtensionContext): Promise<void> {
@@ -888,7 +901,7 @@ async function runSetupWizard(context: vscode.ExtensionContext): Promise<void> {
 	const pdfConverterPath = config.get<string>('pdfConverterPath', 'pdftocairo');
 	const [tsqxCheck, asyCheck, converterCheck] = await vscode.window.withProgress({
 		location: vscode.ProgressLocation.Notification,
-		title: 'Checking TSQX toolchain',
+		title: vscode.l10n.t('Checking TSQX toolchain'),
 	}, () => Promise.all([
 		checkTranspiler(config, tsqxPath),
 		runToolCheck('asy', asyPath, ['--version']),
@@ -900,14 +913,16 @@ async function runSetupWizard(context: vscode.ExtensionContext): Promise<void> {
 
 	if (!tsqxCheck.ok || !asyCheck.ok) {
 		outputChannel.show(true);
+		const openSettingsLabel = vscode.l10n.t('Open Settings');
+		const installGuideLabel = vscode.l10n.t('Installation Guide');
 		const choice = await vscode.window.showWarningMessage(
-			'TSQX setup found a problem with the selected transpiler or Asymptote. See "TSQX Compiler" output for details.',
-			'Open Settings',
-			'Installation Guide'
+			vscode.l10n.t('TSQX setup found a problem with the selected transpiler or Asymptote. See "TSQX Compiler" output for details.'),
+			openSettingsLabel,
+			installGuideLabel
 		);
-		if (choice === 'Open Settings') {
+		if (choice === openSettingsLabel) {
 			await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:LYDT.tsqx-compiler');
-		} else if (choice === 'Installation Guide') {
+		} else if (choice === installGuideLabel) {
 			await vscode.env.openExternal(vscode.Uri.parse('https://github.com/YZDame/tsqx-compiler#requirements'));
 		}
 		return;
@@ -915,22 +930,22 @@ async function runSetupWizard(context: vscode.ExtensionContext): Promise<void> {
 
 	const outputChoice = await vscode.window.showQuickPick([
 		{
-			label: 'Beside each source file',
-			description: 'Keep generated ASY and PDF files next to their TSQX source',
+			label: vscode.l10n.t('Beside each source file'),
+			description: vscode.l10n.t('Keep generated ASY and PDF files next to their TSQX source'),
 			value: '',
 		},
 		{
-			label: 'Workspace .tsqx-build folder',
-			description: 'Keep generated files together while preserving source subfolders',
+			label: vscode.l10n.t('Workspace .tsqx-build folder'),
+			description: vscode.l10n.t('Keep generated files together while preserving source subfolders'),
 			value: '.tsqx-build',
 		},
 		{
-			label: 'Configure a custom directory',
-			description: 'Open extension settings',
+			label: vscode.l10n.t('Configure a custom directory'),
+			description: vscode.l10n.t('Open extension settings'),
 			value: 'custom',
 		},
 	], {
-		title: 'Choose where TSQX should write generated files',
+		title: vscode.l10n.t('Choose where TSQX should write generated files'),
 	});
 	if (!outputChoice) {
 		return;
@@ -945,19 +960,20 @@ async function runSetupWizard(context: vscode.ExtensionContext): Promise<void> {
 	await config.update('outputDirectory', outputChoice.value, target);
 
 	const autoCompileChoice = await vscode.window.showQuickPick([
-		{ label: 'Enable auto-compile on save', value: true },
-		{ label: 'Compile manually', value: false },
-	], { title: 'Choose the default compilation behavior' });
+		{ label: vscode.l10n.t('Enable auto-compile on save'), value: true },
+		{ label: vscode.l10n.t('Compile manually'), value: false },
+	], { title: vscode.l10n.t('Choose the default compilation behavior') });
 	if (!autoCompileChoice) {
 		return;
 	}
 	await config.update('autoCompileOnSave', autoCompileChoice.value, target);
 	await context.globalState.update('setupCompleted', true);
 	const setupMessage = converterCheck.ok
-		? 'TSQX setup completed. Compilation, live preview, and export checks passed.'
-		: 'TSQX setup completed. Compilation works; install or configure pdftocairo for live preview and export.';
-	const setupChoice = await vscode.window.showInformationMessage(setupMessage, 'Show Details');
-	if (setupChoice === 'Show Details') {
+		? vscode.l10n.t('TSQX setup completed. Compilation, live preview, and export checks passed.')
+		: vscode.l10n.t('TSQX setup completed. Compilation works; install or configure pdftocairo for live preview and export.');
+	const showDetailsLabel = vscode.l10n.t('Show Details');
+	const setupChoice = await vscode.window.showInformationMessage(setupMessage, showDetailsLabel);
+	if (setupChoice === showDetailsLabel) {
 		outputChannel.show(true);
 	}
 }
@@ -973,12 +989,14 @@ async function maybeOfferSetup(
 		return;
 	}
 	await context.globalState.update('setupPromptShown', true);
+	const runSetupLabel = vscode.l10n.t('Run Setup');
+	const laterLabel = vscode.l10n.t('Later');
 	const choice = await vscode.window.showInformationMessage(
-		'Set up the TSQX compiler toolchain and output location?',
-		'Run Setup',
-		'Later'
+		vscode.l10n.t('Set up the TSQX compiler toolchain and output location?'),
+		runSetupLabel,
+		laterLabel
 	);
-	if (choice === 'Run Setup') {
+	if (choice === runSetupLabel) {
 		await runSetupWizard(context);
 	}
 }
@@ -988,22 +1006,22 @@ async function selectDiagramTheme(settingsView: TsqxSidebarProvider): Promise<vo
 	const config = getConfig(uri);
 	const current = normalizeThemeSetting(config.get<string>('theme', 'auto'));
 	const choices: Array<vscode.QuickPickItem & { value: TsqxThemeSetting }> = [
-		{ label: 'auto', description: 'Detect .tsqxrc.json / project.yaml, or okabe-ito when semantic tokens appear', value: 'auto' },
+		{ label: 'auto', description: vscode.l10n.t('Detect .tsqxrc.json / project.yaml, or okabe-ito when semantic tokens appear'), value: 'auto' },
 		{ label: 'latte', description: '05 Catppuccin Latte', value: 'latte' },
 		{ label: 'tol-muted', description: '06 Paul Tol Muted', value: 'tol-muted' },
 		{ label: 'okabe-ito', description: '07 Okabe–Ito', value: 'okabe-ito' },
-		{ label: 'okabe-ito-v1', description: 'Compatibility · original Okabe–Ito', value: 'okabe-ito-v1' },
+		{ label: 'okabe-ito-v1', description: vscode.l10n.t('Compatibility · original Okabe–Ito'), value: 'okabe-ito-v1' },
 		{ label: 'matlab', description: 'S3 MATLAB Legacy ColorOrder', value: 'matlab' },
-		{ label: 'colormath', description: 'ColorMath LaTeX class palette (BNUBlue, Orange, SYUSGreen, THUPurple)', value: 'colormath' },
-		{ label: 'classic', description: 'Compatibility · Original olympiad handout theme (charcoal, academic blue, crimson)', value: 'classic' },
-		{ label: 'print', description: 'Compatibility · Monochrome high-contrast exam theme (solid light grays, distinct dash styles)', value: 'print' },
-		{ label: 'flexoki', description: 'Compatibility · Warm ink-on-paper low-glare palette', value: 'flexoki' },
-		{ label: 'slides', description: 'Compatibility · Bold 16:9 classroom projection palette (+40% stroke & 11pt labels)', value: 'slides' },
-		{ label: 'evan', description: 'Compatibility · Evan-inspired native pens', value: 'evan' },
-		{ label: 'none', description: 'Disable ldgeo.asy auto-import (vanilla upstream tsqx)', value: 'none' },
+		{ label: 'colormath', description: vscode.l10n.t('ColorMath LaTeX class palette (BNUBlue, Orange, SYUSGreen, THUPurple)'), value: 'colormath' },
+		{ label: 'classic', description: vscode.l10n.t('Compatibility · Original olympiad handout theme (charcoal, academic blue, crimson)'), value: 'classic' },
+		{ label: 'print', description: vscode.l10n.t('Compatibility · Monochrome high-contrast exam theme (solid light grays, distinct dash styles)'), value: 'print' },
+		{ label: 'flexoki', description: vscode.l10n.t('Compatibility · Warm ink-on-paper low-glare palette'), value: 'flexoki' },
+		{ label: 'slides', description: vscode.l10n.t('Compatibility · Bold 16:9 classroom projection palette (+40% stroke & 11pt labels)'), value: 'slides' },
+		{ label: 'evan', description: vscode.l10n.t('Compatibility · Evan-inspired native pens'), value: 'evan' },
+		{ label: 'none', description: vscode.l10n.t('Disable ldgeo.asy auto-import (vanilla upstream tsqx)'), value: 'none' },
 	];
 	const picked = await vscode.window.showQuickPick(choices, {
-		title: `Select TSQX Diagram Theme (current: ${current})`,
+		title: vscode.l10n.t('Select TSQX Diagram Theme (current: {0})', current),
 	});
 	if (!picked) {
 		return;
@@ -1013,7 +1031,7 @@ async function selectDiagramTheme(settingsView: TsqxSidebarProvider): Promise<vo
 		: vscode.ConfigurationTarget.Global;
 	await config.update('theme', picked.value, target);
 	settingsView.refresh();
-	vscode.window.showInformationMessage(`TSQX diagram theme set to "${picked.value}".`);
+	vscode.window.showInformationMessage(vscode.l10n.t('TSQX diagram theme set to "{0}".', picked.value));
 
 	const editor = vscode.window.activeTextEditor;
 	if (editor && isTsqxFile(editor.document)) {
@@ -1038,8 +1056,8 @@ async function exportStandaloneAsy(uri?: vscode.Uri): Promise<void> {
 	);
 	const destination = await vscode.window.showSaveDialog({
 		defaultUri: vscode.Uri.file(defaultTarget),
-		filters: { 'Asymptote source': ['asy'] },
-		title: 'Export standalone Asymptote file (with theme inlined)',
+		filters: { [vscode.l10n.t('Asymptote source')]: ['asy'] },
+		title: vscode.l10n.t('Export standalone Asymptote file (with theme inlined)'),
 	});
 	if (!destination) {
 		return;
@@ -1070,13 +1088,17 @@ async function exportStandaloneAsy(uri?: vscode.Uri): Promise<void> {
 		useThemeCache: true,
 	});
 	if (!result.success || !result.asySource) {
-		vscode.window.showErrorMessage(`Standalone ASY export failed: ${result.errors[0] || 'unknown error'}`);
+		vscode.window.showErrorMessage(
+			vscode.l10n.t('Standalone ASY export failed: {0}', result.errors[0] || vscode.l10n.t('unknown error'))
+		);
 		return;
 	}
 	await fs.promises.writeFile(destination.fsPath, result.asySource, 'utf8');
 	const doc = await vscode.workspace.openTextDocument(destination);
 	await vscode.window.showTextDocument(doc, { preview: true, viewColumn: vscode.ViewColumn.Beside });
-	vscode.window.showInformationMessage(`Exported standalone ASY (theme: ${result.theme ?? 'none'}) → ${destination.fsPath}`);
+	vscode.window.showInformationMessage(
+		vscode.l10n.t('Exported standalone ASY (theme: {0}) → {1}', result.theme ?? 'none', destination.fsPath)
+	);
 }
 
 async function diagnoseToolchain(): Promise<void> {
@@ -1138,10 +1160,10 @@ async function diagnoseToolchain(): Promise<void> {
 
 	const failedChecks = results.filter(check => !check.ok);
 	if (failedChecks.length === 0) {
-		vscode.window.showInformationMessage('TSQX toolchain diagnosis passed. See "TSQX Compiler" output for details.');
+		vscode.window.showInformationMessage(vscode.l10n.t('TSQX toolchain diagnosis passed. See "TSQX Compiler" output for details.'));
 	} else {
 		vscode.window.showWarningMessage(
-			`TSQX toolchain diagnosis found ${failedChecks.length} problem(s). See "TSQX Compiler" output for details.`
+			vscode.l10n.t('TSQX toolchain diagnosis found {0} problem(s). See "TSQX Compiler" output for details.', failedChecks.length)
 		);
 	}
 }
@@ -1266,7 +1288,7 @@ function formatOutputDetails(output: string): string[] {
 /** Open PDF in a side column (preview only, no compile) */
 function openPdfPreview(pdfPath: string) {
 	if (!fs.existsSync(pdfPath)) {
-		vscode.window.showWarningMessage(`PDF not found: ${pdfPath}`);
+		vscode.window.showWarningMessage(vscode.l10n.t('PDF not found: {0}', pdfPath));
 		return;
 	}
 	vscode.commands.executeCommand(
@@ -1326,17 +1348,19 @@ async function showLivePreview(
 		}
 	} catch (error) {
 		if (!isPreviewCurrent()) { return; }
-		const message = `Live preview conversion failed: ${formatError(error)}`;
-		outputChannel.appendLine(`✗ ${message}`);
+		const rawMessage = `Live preview conversion failed: ${formatError(error)}`;
+		const message = vscode.l10n.t('Live preview conversion failed: {0}', formatError(error));
+		outputChannel.appendLine(`✗ ${rawMessage}`);
 		if (previewManager.isOpen(sourcePath)) {
 			previewManager.showError(sourcePath, message);
 		}
 		if (reveal) {
+			const showOutputLabel = vscode.l10n.t('Show Output');
 			const choice = await vscode.window.showWarningMessage(
-				`${message}. Opening the generated PDF instead.`,
-				'Show Output'
+				vscode.l10n.t('{0}. Opening the generated PDF instead.', message),
+				showOutputLabel
 			);
-			if (choice === 'Show Output') {
+			if (choice === showOutputLabel) {
 				outputChannel.show(true);
 			}
 			openPdfPreview(pdfPath);
@@ -1373,9 +1397,9 @@ async function exportFigure(format: ExportFormat, uri?: vscode.Uri): Promise<voi
 	const destination = await vscode.window.showSaveDialog({
 		defaultUri: vscode.Uri.file(defaultPath),
 		filters: format === 'svg'
-			? { 'SVG image': ['svg'] }
-			: { 'PNG image': ['png'] },
-		title: `Export TSQX figure as ${format.toUpperCase()}`,
+			? { [vscode.l10n.t('SVG image')]: ['svg'] }
+			: { [vscode.l10n.t('PNG image')]: ['png'] },
+		title: vscode.l10n.t('Export TSQX figure as {0}', format.toUpperCase()),
 	});
 	if (!destination) {
 		return;
@@ -1388,22 +1412,24 @@ async function exportFigure(format: ExportFormat, uri?: vscode.Uri): Promise<voi
 	try {
 		await vscode.window.withProgress({
 			location: vscode.ProgressLocation.Notification,
-			title: `Exporting TSQX as ${format.toUpperCase()}`,
+			title: vscode.l10n.t('Exporting TSQX as {0}', format.toUpperCase()),
 		}, () => convertPdf(pdfPath, destinationPath, format, getConversionOptions(sourcePath)));
+		const revealFileLabel = vscode.l10n.t('Reveal File');
 		const choice = await vscode.window.showInformationMessage(
-			`Exported ${destinationPath}`,
-			'Reveal File'
+			vscode.l10n.t('Exported {0}', destinationPath),
+			revealFileLabel
 		);
-		if (choice === 'Reveal File') {
+		if (choice === revealFileLabel) {
 			await vscode.commands.executeCommand('revealFileInOS', destinationUri);
 		}
 	} catch (error) {
 		outputChannel.appendLine(`✗ ${format.toUpperCase()} export failed: ${formatError(error)}`);
+		const showOutputLabel = vscode.l10n.t('Show Output');
 		const choice = await vscode.window.showErrorMessage(
-			`${format.toUpperCase()} export failed: ${formatError(error)}`,
-			'Show Output'
+			vscode.l10n.t('{0} export failed: {1}', format.toUpperCase(), formatError(error)),
+			showOutputLabel
 		);
-		if (choice === 'Show Output') {
+		if (choice === showOutputLabel) {
 			outputChannel.show(true);
 		}
 	}
@@ -1443,35 +1469,35 @@ function updateStatusBar(state?: 'compiling' | 'success' | 'error'): void {
 
 	switch (state) {
 		case 'compiling':
-			statusBarItem.text = '$(sync~spin) TSQX Compiling...';
+			statusBarItem.text = vscode.l10n.t('$(sync~spin) TSQX Compiling...');
 			statusBarItem.command = undefined;
 			statusBarItem.backgroundColor = undefined;
-			statusBarItem.tooltip = 'Compilation in progress';
+			statusBarItem.tooltip = vscode.l10n.t('Compilation in progress');
 			break;
 		case 'success':
 			statusBarItem.text = '$(check) TSQX';
 			statusBarItem.backgroundColor = undefined;
-			statusBarItem.tooltip = 'Last compilation succeeded';
+			statusBarItem.tooltip = vscode.l10n.t('Last compilation succeeded');
 			statusBarItem.command = 'tsqx.toggleAutoCompile';
 			statusResetTimer = setTimeout(() => updateStatusBar(), 3000);
 			break;
 		case 'error':
 			statusBarItem.text = '$(error) TSQX';
 			statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.errorBackground');
-			statusBarItem.tooltip = 'Last compilation failed. Click for details.';
+			statusBarItem.tooltip = vscode.l10n.t('Last compilation failed. Click for details.');
 			statusBarItem.command = 'tsqx.showOutput';
 			break;
 		default:
-			statusBarItem.text = autoCompile ? '$(eye) TSQX Auto' : '$(eye-closed) TSQX';
+			statusBarItem.text = autoCompile ? vscode.l10n.t('$(eye) TSQX Auto') : '$(eye-closed) TSQX';
 			try {
 				normalizeExtraArgs(config.get('extraTsqxArgs', ['-p']));
 			} catch {
-				statusBarItem.text += ' (invalid arguments)';
+				statusBarItem.text += vscode.l10n.t(' (invalid arguments)');
 			}
 			statusBarItem.backgroundColor = undefined;
 			statusBarItem.tooltip = autoCompile
-				? 'Auto-compile on save: ON (click to toggle)'
-				: 'Auto-compile on save: OFF (click to toggle)';
+				? vscode.l10n.t('Auto-compile on save: ON (click to toggle)')
+				: vscode.l10n.t('Auto-compile on save: OFF (click to toggle)');
 			statusBarItem.command = 'tsqx.toggleAutoCompile';
 			break;
 	}

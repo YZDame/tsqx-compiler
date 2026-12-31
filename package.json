@@ -1,7 +1,7 @@
 {
   "name": "tsqx-compiler",
-  "displayName": "TSQX Compiler",
-  "description": "Compile TSQX geometry files to Asymptote and PDF with live preview",
+  "displayName": "%displayName%",
+  "description": "%description%",
   "version": "0.8.0",
   "publisher": "LYDT",
   "license": "MIT",
@@ -30,11 +30,15 @@
     "workspaceContains:**/*.tsqx"
   ],
   "main": "./out/extension.js",
+  "l10n": "./l10n",
   "files": [
     "assets/",
     "images/",
+    "l10n/",
     "language-configuration.json",
     "out/*.js",
+    "package.nls.json",
+    "package.nls.zh-cn.json",
     "snippets/",
     "syntaxes/",
     "CHANGELOG.md",
@@ -57,19 +61,19 @@
       "tsqx-explorer": [
         {
           "id": "tsqx-commands",
-          "name": "Build"
+          "name": "%views.commands.name%"
         },
         {
           "id": "tsqx-preview-export",
-          "name": "Preview & Export"
+          "name": "%views.previewExport.name%"
         },
         {
           "id": "tsqx-snippets",
-          "name": "Snippets"
+          "name": "%views.snippets.name%"
         },
         {
           "id": "tsqx-tools",
-          "name": "Tools & Settings",
+          "name": "%views.tools.name%",
           "visibility": "collapsed"
         }
       ]
@@ -103,101 +107,101 @@
     "commands": [
       {
         "command": "tsqx.newFigure",
-        "title": "New Figure from Template",
+        "title": "%command.newFigure.title%",
         "icon": "$(new-file)",
         "category": "TSQX"
       },
       {
         "command": "tsqx.preview",
-        "title": "Preview TSQX Figure",
+        "title": "%command.preview.title%",
         "icon": "$(open-preview)",
         "category": "TSQX"
       },
       {
         "command": "tsqx.openPdf",
-        "title": "Open Generated PDF",
+        "title": "%command.openPdf.title%",
         "icon": "$(file-pdf)",
         "category": "TSQX"
       },
       {
         "command": "tsqx.exportSvg",
-        "title": "Export Figure as SVG",
+        "title": "%command.exportSvg.title%",
         "icon": "$(file-media)",
         "category": "TSQX"
       },
       {
         "command": "tsqx.exportPng",
-        "title": "Export Figure as PNG",
+        "title": "%command.exportPng.title%",
         "icon": "$(file-media)",
         "category": "TSQX"
       },
       {
         "command": "tsqx.compile",
-        "title": "Compile TSQX File",
+        "title": "%command.compile.title%",
         "icon": "$(play)",
         "category": "TSQX"
       },
       {
         "command": "tsqx.openGeneratedAsy",
-        "title": "Open Generated ASY",
+        "title": "%command.openGeneratedAsy.title%",
         "icon": "$(code)",
         "category": "TSQX"
       },
       {
         "command": "tsqx.exportStandaloneAsy",
-        "title": "Export Standalone ASY (Inline Theme)",
+        "title": "%command.exportStandaloneAsy.title%",
         "icon": "$(export)",
         "category": "TSQX"
       },
       {
         "command": "tsqx.selectTheme",
-        "title": "Select Diagram Theme",
+        "title": "%command.selectTheme.title%",
         "icon": "$(symbol-color)",
         "category": "TSQX"
       },
       {
         "command": "tsqx.diagnoseToolchain",
-        "title": "Diagnose Toolchain",
+        "title": "%command.diagnoseToolchain.title%",
         "icon": "$(tools)",
         "category": "TSQX"
       },
       {
         "command": "tsqx.showOutput",
-        "title": "Show Compiler Output",
+        "title": "%command.showOutput.title%",
         "icon": "$(output)",
         "category": "TSQX"
       },
       {
         "command": "tsqx.setup",
-        "title": "Run First-Use Setup",
+        "title": "%command.setup.title%",
         "icon": "$(gear)",
         "category": "TSQX"
       },
       {
         "command": "tsqx.compileWorkspace",
-        "title": "Compile All Files in Workspace",
+        "title": "%command.compileWorkspace.title%",
         "icon": "$(run-all)",
         "category": "TSQX"
       },
       {
         "command": "tsqx.cleanArtifacts",
-        "title": "Clean Generated Artifacts",
+        "title": "%command.cleanArtifacts.title%",
         "icon": "$(trash)",
         "category": "TSQX"
       },
       {
         "command": "tsqx.toggleAutoCompile",
-        "title": "Toggle Auto Compile on Save",
+        "title": "%command.toggleAutoCompile.title%",
         "category": "TSQX"
       },
       {
         "command": "tsqx.setLanguage",
-        "title": "Set Current File as TSQX",
+        "title": "%command.setLanguage.title%",
         "category": "TSQX"
       },
       {
         "command": "tsqx.insertSnippet",
-        "title": "Insert Snippet",
+        "title": "%command.insertSnippet.title%",
         "icon": "$(symbol-snippet)",
         "category": "TSQX"
       }
@@ -350,25 +354,25 @@
       }
     ],
     "configuration": {
-      "title": "TSQX Compiler",
+      "title": "%config.title%",
       "properties": {
         "tsqx.autoCompileOnSave": {
           "type": "boolean",
           "default": true,
-          "description": "Automatically compile TSQX files when saved and refresh preview"
+          "description": "%config.autoCompileOnSave.description%"
         },
         "tsqx.autoCompileDelay": {
           "type": "number",
           "default": 0,
           "minimum": 0,
-          "description": "Delay in milliseconds before auto-compiling after save (0 compiles immediately on save)"
+          "description": "%config.autoCompileDelay.description%"
         },
         "tsqx.compilationTimeout": {
           "type": "number",
           "default": 30,
           "minimum": 5,
           "maximum": 120,
-          "description": "Maximum compilation time in seconds"
+          "description": "%config.compilationTimeout.description%"
         },
         "tsqx.transpilerBackend": {
           "type": "string",
@@ -378,34 +382,34 @@
             "python"
           ],
           "default": "typescript",
-          "description": "Use the built-in TypeScript transpiler (default), the upstream Python CLI, or 'auto' to fall back to Python for custom arguments."
+          "description": "%config.transpilerBackend.description%"
         },
         "tsqx.tsqxPath": {
           "type": "string",
           "default": "tsqx",
-          "description": "Path to the tsqx executable (Python backend only)"
+          "description": "%config.tsqxPath.description%"
         },
         "tsqx.asyPath": {
           "type": "string",
           "default": "asy",
-          "description": "Path to the Asymptote (asy) executable"
+          "description": "%config.asyPath.description%"
         },
         "tsqx.pdfConverterPath": {
           "type": "string",
           "default": "pdftocairo",
-          "description": "Path to pdftocairo for persistent SVG preview and SVG/PNG export"
+          "description": "%config.pdfConverterPath.description%"
         },
         "tsqx.pngDpi": {
           "type": "number",
           "default": 144,
           "minimum": 72,
           "maximum": 600,
-          "description": "Resolution in DPI for PNG exports"
+          "description": "%config.pngDpi.description%"
         },
         "tsqx.outputDirectory": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Directory for generated ASY and PDF files. Empty writes beside each source. Relative paths are resolved from the workspace and preserve source subfolders. Supports `${workspaceFolder}` and `${fileDirname}`."
+          "markdownDescription": "%config.outputDirectory.description%"
         },
         "tsqx.extraTsqxArgs": {
           "type": [
@@ -418,7 +422,7 @@
           "default": [
             "-p"
           ],
-          "markdownDescription": "Extra CLI flags forwarded to upstream `tsqx` v2.0.0 (`-p`, `-s`, `-b`, `-t`). Prefer an array such as `[\"-p\", \"-s\", \"7.5cm\"]`. String values remain supported for compatibility."
+          "markdownDescription": "%config.extraTsqxArgs.description%"
         },
         "tsqx.theme": {
           "type": "string",
@@ -438,22 +442,22 @@
             "none"
           ],
           "enumItemLabels": [
-            "Auto",
-            "05 Catppuccin Latte",
-            "06 Paul Tol Muted",
-            "07 Okabe–Ito",
-            "Compatibility · original Okabe–Ito",
-            "S3 MATLAB Legacy ColorOrder",
-            "ColorMath",
-            "Compatibility · classic",
-            "Compatibility · print",
-            "Compatibility · flexoki",
-            "Compatibility · slides",
-            "Compatibility · evan",
-            "None"
+            "%config.theme.label.auto%",
+            "%config.theme.label.latte%",
+            "%config.theme.label.tol-muted%",
+            "%config.theme.label.okabe-ito%",
+            "%config.theme.label.okabe-ito-v1%",
+            "%config.theme.label.matlab%",
+            "%config.theme.label.colormath%",
+            "%config.theme.label.classic%",
+            "%config.theme.label.print%",
+            "%config.theme.label.flexoki%",
+            "%config.theme.label.slides%",
+            "%config.theme.label.evan%",
+            "%config.theme.label.none%"
           ],
           "default": "auto",
-          "markdownDescription": "CSS-like semantic diagram theme applied via `book/scripts/tsqx_theme.py` (when configured/discovered) or bundled `ldgeo.asy` (`auto` checks `.tsqxrc.json` / `project.yaml`, then enables `okabe-ito` when semantic tokens or `ldgeo` helpers appear)."
+          "markdownDescription": "%config.theme.description%"
         },
         "tsqx.scale": {
           "type": "string",
@@ -464,27 +468,27 @@
             "wide"
           ],
           "default": "default",
-          "markdownDescription": "Physical canvas width preset for 1:1 LaTeX embedding (`compact` = 5.5cm, `standard` = 7.5cm, `wide` = 11.5cm). Ignored if `extraTsqxArgs` already specifies `-s`."
+          "markdownDescription": "%config.scale.description%"
         },
         "tsqx.themeScriptPath": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Optional path to `book/scripts/tsqx_theme.py` for `.asy` theme post-processing. Supports `${workspaceFolder}` and `${fileDirname}`. When empty, checks `TSQX_THEME_SCRIPT` and walks ancestors up to the workspace root for `book/scripts/tsqx_theme.py`, falling back to bundled `assets/ldgeo.asy` if absent."
+          "markdownDescription": "%config.themeScriptPath.description%"
         },
         "tsqx.pythonPath": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Optional Python interpreter used to run `book/scripts/tsqx_theme.py`. When empty, checks `TSQX_PYTHON` then defaults to `python3` (or `python` on Windows)."
+          "markdownDescription": "%config.pythonPath.description%"
         },
         "tsqx.customLdgeoPath": {
           "type": "string",
           "default": "",
-          "description": "Optional path to a custom ldgeo.asy theme/helper file (forwarded via --ldgeo when tsqx_theme.py is active). Empty uses the default library."
+          "description": "%config.customLdgeoPath.description%"
         },
         "tsqx.livePreviewOnType": {
           "type": "boolean",
           "default": true,
-          "description": "Use the native renderer with source navigation for instant previews when tsqx.instantLivePreview is enabled."
+          "description": "%config.livePreviewOnType.description%"
         },
         "tsqx.pdfEngine": {
           "type": "string",
@@ -493,12 +497,12 @@
             "fast"
           ],
           "default": "asymptote",
-          "markdownDescription": "Engine used to generate formal `.pdf` files: `asymptote` (default) compiles with the persistent warm Asymptote + LaTeX backend (with semantic caching), while `fast` emits PDF 1.4 directly in-process (<1 ms) for pure TSQX diagrams and falls back to Asymptote for raw `!` commands."
+          "markdownDescription": "%config.pdfEngine.description%"
         },
         "tsqx.instantLivePreview": {
           "type": "boolean",
           "default": true,
-          "description": "Render an instant sub-10ms live SVG preview and check_* invariant diagnostics while typing declarative TSQX geometry, automatically upgrading to the compiled SVG for the same revision."
+          "description": "%config.instantLivePreview.description%"
         }
       }
     }

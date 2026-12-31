@@ -51,14 +51,15 @@ export class TsqxSidebarProvider implements vscode.TreeDataProvider<vscode.TreeI
 		}
 
 		return commandRows[this.view].map(([label, command, icon]) => {
-			const item = new vscode.TreeItem(label);
+			const localizedLabel = vscode.l10n.t(label);
+			const item = new vscode.TreeItem(localizedLabel);
 			item.id = command;
-			item.command = { command, title: label };
+			item.command = { command, title: localizedLabel };
 			item.iconPath = new vscode.ThemeIcon(icon);
 			if (command === 'tsqx.toggleAutoCompile') {
 				const uri = vscode.window.activeTextEditor?.document.uri;
 				const autoCompile = vscode.workspace.getConfiguration('tsqx', uri).get('autoCompileOnSave', true);
-				item.description = autoCompile ? 'ON' : 'OFF';
+				item.description = autoCompile ? vscode.l10n.t('ON') : vscode.l10n.t('OFF');
 				item.iconPath = new vscode.ThemeIcon(autoCompile ? 'eye' : 'eye-closed');
 			} else if (command === 'tsqx.selectTheme') {
 				const uri = vscode.window.activeTextEditor?.document.uri;

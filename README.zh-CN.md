@@ -196,7 +196,7 @@ TSQX_THEME=okabe-ito TSQX_THEME_SCRIPT=/path/to/tsqx-guide/book/scripts/tsqx_the
 npm run smoke:compile -- /path/to/tsqx-guide/book/examples/figures/fig1.tsqx
 ```
 
-发布流程见 [docs/RELEASE.md](./docs/RELEASE.md)。纯 TypeScript 可复用核心与浏览器构建入口（`tsqx-compiler/core`、`tsqx-compiler/core/browser`、`npm run bench:core`）说明见 [docs/CORE_ARCHITECTURE.md](./docs/CORE_ARCHITECTURE.md)。
+发布流程见 [docs/RELEASE.md](./docs/RELEASE.md)。纯 TypeScript 可复用核心与浏览器构建入口（`tsqx-compiler/core`、`tsqx-compiler/core/browser`、`npm run bench:core`）说明见 [docs/CORE_ARCHITECTURE.md](./docs/CORE_ARCHITECTURE.md)。动态参数、轨迹叠加原型与定理证明可行性研究见 [docs/DYNAMIC_LOCUS_PROVER_STUDY.md](./docs/DYNAMIC_LOCUS_PROVER_STUDY.md)。
 
 ## 工作原理
 

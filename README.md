@@ -160,7 +160,7 @@ If compilation fails while a live preview is open, the extension keeps the last 
 
 ## Preview, Caching, and Export
 
-Use **Tools & Settings → Canvas Background** to select white (default), black, or transparent (follows the VS Code editor). The setting `tsqx.canvasBackground` only affects previews. Dark canvases adjust ink for contrast. Exported colors and files are unchanged. With the canvas focused, press `M` to switch between available instant and compiled previews, or `C` to toggle check details below the figure.
+Use **Tools & Settings → Canvas Background** to select white (default), black, or transparent (follows the VS Code editor). If VS Code cannot save the setting, the extension remembers your choice across sessions. Changing the setting in VS Code clears this fallback. The background covers only the figure. The setting `tsqx.canvasBackground` only affects previews. Dark canvases adjust ink for contrast. Exported colors and files are unchanged. With the canvas focused, press `M` to switch between available instant and compiled previews, or `C` to toggle check details below the figure.
 
 Pan by scrolling in the preview. Pinch or use Ctrl/Cmd + wheel to zoom around the pointer. With the preview focused, press `+` or `-` to zoom and `0` to fit the width.
 

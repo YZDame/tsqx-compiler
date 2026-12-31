@@ -2,7 +2,7 @@
   "name": "tsqx-compiler",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "publisher": "LYDT",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -168,6 +168,12 @@
         "command": "tsqx.exportStandaloneAsy",
         "title": "%command.exportStandaloneAsy.title%",
         "icon": "$(export)",
+        "category": "TSQX"
+      },
+      {
+        "command": "tsqx.canvasBackground",
+        "title": "%command.canvasBackground.title%",
+        "icon": "$(color-mode)",
         "category": "TSQX"
       },
       {
@@ -440,6 +446,13 @@
             "-p"
           ],
           "markdownDescription": "%config.extraTsqxArgs.description%"
+        },
+        "tsqx.canvasBackground": {
+          "type": "string",
+          "enum": ["white", "black", "transparent"],
+          "default": "white",
+          "scope": "window",
+          "description": "%config.canvasBackground.description%"
         },
         "tsqx.theme": {
           "type": "string",

@@ -22,7 +22,7 @@ import { parseTranspilerArgs, transpileTsqx } from './transpiler';
 import { createDiagnosticEntries, createSourceLintDiagnostics } from './diagnostics';
 import { CompileCoordinator } from './compileCoordinator';
 import { resolveOutputDirectory } from './outputDirectory';
-import { TsqxSidebarProvider } from './sidebarProvider';
+import { canvasChoices, TsqxSidebarProvider } from './sidebarProvider';
 import { registerSnippetView } from './snippetView';
 import { registerLanguageFeatures } from './languageFeatures';
 import { openFigureTemplate } from './templates';
@@ -511,6 +511,19 @@ export function activate(context: vscode.ExtensionContext) {
 	);
 
 	context.subscriptions.push(
+		vscode.commands.registerCommand('tsqx.canvasBackground', async () => {
+			const config = vscode.workspace.getConfiguration('tsqx');
+			const current = config.get<string>('canvasBackground', 'white');
+			const items = canvasChoices().map(item => ({ ...item, label: (item.value === current ? '$(check) ' : '') + item.label }));
+			const picked = await vscode.window.showQuickPick(items, { title: vscode.l10n.t('Canvas Background') });
+			if (!picked || picked.value === current) { return; }
+			const target = config.inspect('canvasBackground')?.workspaceValue === undefined
+				? vscode.ConfigurationTarget.Global : vscode.ConfigurationTarget.Workspace;
+			await config.update('canvasBackground', picked.value, target);
+		})
+	);
+
+	context.subscriptions.push(
 		vscode.commands.registerCommand('tsqx.selectTheme', async () => {
 			await selectDiagramTheme(settingsView);
 		})
@@ -664,6 +677,9 @@ export function activate(context: vscode.ExtensionContext) {
 	// --- Configuration changes ---
 	context.subscriptions.push(
 		vscode.workspace.onDidChangeConfiguration((e) => {
+			if (e.affectsConfiguration('tsqx.canvasBackground')) {
+				previewManager.updateCanvasBackground();
+			}
 			if (e.affectsConfiguration('tsqx')) {
 				invalidateThemeCache();
 				updateStatusBar();

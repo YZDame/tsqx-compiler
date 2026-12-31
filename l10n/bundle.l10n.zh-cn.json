@@ -1,4 +1,8 @@
 {
+  "Canvas Background": "画布背景",
+  "Black": "黑色",
+  "White": "白色",
+  "Transparent (VS Code theme)": "透明（跟随 VS Code 主题）",
   " (invalid arguments)": "（参数无效）",
   " ({0} cached)": "（{0} 个来自缓存）",
   "$(eye) TSQX Auto": "$(eye) TSQX 自动",

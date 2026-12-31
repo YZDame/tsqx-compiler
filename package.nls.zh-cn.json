@@ -1,4 +1,6 @@
 {
+  "command.canvasBackground.title": "画布背景",
+  "config.canvasBackground.description": "预览画布背景。透明模式跟随编辑器背景色。不会影响导出。",
   "displayName": "TSQX 编译器",
   "description": "将 TSQX 几何图形文件编译为 Asymptote 与 PDF，并提供实时预览",
   "views.commands.name": "编译",

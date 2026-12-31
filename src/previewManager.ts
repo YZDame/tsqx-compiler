@@ -545,6 +545,7 @@ function previewHtml(
         clearSelection();
         return;
       }
+      viewport.focus({ preventScroll: true });
       const svg = instantHost.querySelector('svg');
       if (!svg) { return; }
       const targetId = labelEl.getAttribute('data-tsqx-target-id') || '';
@@ -652,6 +653,7 @@ function previewHtml(
         return;
       }
       suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 0);
       if (!state.moved) {
         if (!state.editable) {
           setEditBadge(readOnlyText(state.readOnlyReason), false, 2500);

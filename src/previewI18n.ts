@@ -26,6 +26,27 @@ export interface PreviewI18nStrings {
   readOnlyUnsupportedPoint: string;
   degenerateDragTemplate: string;
   branchSwitchTemplate: string;
+  inspectorClose: string;
+  inspectorLineTemplate: string;
+  inspectorRoleLabel: string;
+  inspectorFillLabel: string;
+  inspectorCustomPenLabel: string;
+  inspectorCustomPenPlaceholder: string;
+  inspectorNone: string;
+  inspectorResetLabel: string;
+  inspectorLabelDirTemplate: string;
+  inspectorDefaultDir: string;
+  inspectorDepsTemplate: string;
+  inspectorExplicitColorTag: string;
+  inspectorReadOnlyShape: string;
+  inspectorKindPoint: string;
+  inspectorKindSegment: string;
+  inspectorKindPolygon: string;
+  inspectorKindCircle: string;
+  inspectorKindArc: string;
+  inspectorKindMark: string;
+  inspectorKindPath: string;
+  inspectorKindRaw: string;
 }
 
 export const PREVIEW_L10N_KEYS: Readonly<PreviewI18nStrings> = {
@@ -53,6 +74,27 @@ export const PREVIEW_L10N_KEYS: Readonly<PreviewI18nStrings> = {
   readOnlyUnsupportedPoint: 'Read-only point',
   degenerateDragTemplate: 'Degenerate construction at line {0}: {1}',
   branchSwitchTemplate: 'Intersection branch switched ({0} at line {1})',
+  inspectorClose: 'Close',
+  inspectorLineTemplate: 'Line {0}',
+  inspectorRoleLabel: 'Role',
+  inspectorFillLabel: 'Fill',
+  inspectorCustomPenLabel: 'Pen',
+  inspectorCustomPenPlaceholder: 'e.g. blue, dashed red',
+  inspectorNone: 'None',
+  inspectorResetLabel: 'Reset',
+  inspectorLabelDirTemplate: 'Label: {0}',
+  inspectorDefaultDir: 'default',
+  inspectorDepsTemplate: 'Deps: {0} · Used by: {1}',
+  inspectorExplicitColorTag: 'Explicit color',
+  inspectorReadOnlyShape: 'Read-only (raw Asymptote)',
+  inspectorKindPoint: 'Point',
+  inspectorKindSegment: 'Segment',
+  inspectorKindPolygon: 'Polygon',
+  inspectorKindCircle: 'Circle',
+  inspectorKindArc: 'Arc',
+  inspectorKindMark: 'Mark',
+  inspectorKindPath: 'Path',
+  inspectorKindRaw: 'Raw Asymptote',
 };
 
 let cachedZhCnBundle: Record<string, string> | undefined;
@@ -110,6 +152,27 @@ export function getPreviewStrings(
     readOnlyUnsupportedPoint: resolve(PREVIEW_L10N_KEYS.readOnlyUnsupportedPoint),
     degenerateDragTemplate: resolve(PREVIEW_L10N_KEYS.degenerateDragTemplate),
     branchSwitchTemplate: resolve(PREVIEW_L10N_KEYS.branchSwitchTemplate),
+    inspectorClose: resolve(PREVIEW_L10N_KEYS.inspectorClose),
+    inspectorLineTemplate: resolve(PREVIEW_L10N_KEYS.inspectorLineTemplate),
+    inspectorRoleLabel: resolve(PREVIEW_L10N_KEYS.inspectorRoleLabel),
+    inspectorFillLabel: resolve(PREVIEW_L10N_KEYS.inspectorFillLabel),
+    inspectorCustomPenLabel: resolve(PREVIEW_L10N_KEYS.inspectorCustomPenLabel),
+    inspectorCustomPenPlaceholder: resolve(PREVIEW_L10N_KEYS.inspectorCustomPenPlaceholder),
+    inspectorNone: resolve(PREVIEW_L10N_KEYS.inspectorNone),
+    inspectorResetLabel: resolve(PREVIEW_L10N_KEYS.inspectorResetLabel),
+    inspectorLabelDirTemplate: resolve(PREVIEW_L10N_KEYS.inspectorLabelDirTemplate),
+    inspectorDefaultDir: resolve(PREVIEW_L10N_KEYS.inspectorDefaultDir),
+    inspectorDepsTemplate: resolve(PREVIEW_L10N_KEYS.inspectorDepsTemplate),
+    inspectorExplicitColorTag: resolve(PREVIEW_L10N_KEYS.inspectorExplicitColorTag),
+    inspectorReadOnlyShape: resolve(PREVIEW_L10N_KEYS.inspectorReadOnlyShape),
+    inspectorKindPoint: resolve(PREVIEW_L10N_KEYS.inspectorKindPoint),
+    inspectorKindSegment: resolve(PREVIEW_L10N_KEYS.inspectorKindSegment),
+    inspectorKindPolygon: resolve(PREVIEW_L10N_KEYS.inspectorKindPolygon),
+    inspectorKindCircle: resolve(PREVIEW_L10N_KEYS.inspectorKindCircle),
+    inspectorKindArc: resolve(PREVIEW_L10N_KEYS.inspectorKindArc),
+    inspectorKindMark: resolve(PREVIEW_L10N_KEYS.inspectorKindMark),
+    inspectorKindPath: resolve(PREVIEW_L10N_KEYS.inspectorKindPath),
+    inspectorKindRaw: resolve(PREVIEW_L10N_KEYS.inspectorKindRaw),
   };
 }
 

@@ -495,6 +495,10 @@ export function createEditPatch(source: string, intent: EditIntent, options?: Tr
     newText = ` / ${nextOutline}`;
   }
 
+  if (newText === expectedText) {
+    return { ok: true, source, patches: [], inversePatches: [] };
+  }
+
   return applyTextPatches(source, [{
     startOffset,
     endOffset,

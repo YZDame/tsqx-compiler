@@ -118,6 +118,7 @@ export * from './diagnostics.js';
 export * from './dependency.js';
 export * from './patch.js';
 export * from './interactiveSession.js';
+export * from './inspector.js';
 export * from './nativeEngine.js';
 export * from './livePreviewEngine.js';
 export * from './supportMatrix.js';

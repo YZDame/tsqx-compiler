@@ -168,6 +168,8 @@ In **Instant SVG** mode, drag any editable point label to adjust its TSQX direct
 
 Free points defined with explicit `(x, y)` coordinates or `dir angle` can also be dragged directly in **Instant SVG** mode (hold `Shift` for finer snapping). While dragging, the shared native geometry engine recomputes dependent constructions, lines, circles, marks, and live `check_*` assertions inside a locked viewport layout; releasing commits a single reversible `WorkspaceEdit` updating only that point's numeric parameter. Constructed points, `~triangle` / `~regular` vertices, and raw Asymptote targets remain read-only. Degenerate configurations (such as collinear circumcenters, parallel extensions, concentric radical axes, or missing intersections) dim the last valid figure, display the failing line and message, and revert on release instead of committing broken coordinates; discrete 2-branch intersection swaps are flagged explicitly in the toolbar badge.
 
+Click any point, segment, polygon, circle, arc, or mark in **Instant SVG** mode to open a compact bottom property inspector (keeping the toolbar free of zoom buttons) showing its construction expression, source line, and dependency counts. For editable draw statements, switch semantic outline roles (`given`, `aux`, `aux2`, `key`, `accent`, `circ`, `circ2`, `mark`, `claim`), fill roles (`fill1`, `fill2`, `fillkey` on fillable shapes or already-filled objects), or enter an explicit Asymptote pen expression. Edits write back via a single reversible `WorkspaceEdit` that preserves comments, whitespace, line endings, explicit colors, and pinned themes; raw Asymptote shapes remain read-only.
+
 ## Development
 
 ```bash

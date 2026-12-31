@@ -4,6 +4,7 @@ import { createDiagnosticEntries } from '../diagnostics';
 import { PreviewManager } from '../previewManager';
 import { applyLabelDirectionEdit } from '../labelSync';
 import { applyFreePointEdit } from '../pointSync';
+import { applyDrawStyleEdit } from '../styleSync';
 import { evaluateTsqxNative, renderNativeSvg } from '../nativeEngine';
 import { TsqxSidebarProvider } from '../sidebarProvider';
 import * as fs from 'fs';
@@ -550,6 +551,109 @@ fs.writeFileSync(${JSON.stringify(converted)}, '');
 			assert.strictEqual(document.getText(), original);
 			await vscode.commands.executeCommand('redo');
 			assert.strictEqual(document.getText(), afterCoords);
+			await vscode.commands.executeCommand('undo');
+			assert.strictEqual(document.getText(), original);
+		} finally {
+			const tabs = vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab =>
+				tab.input instanceof vscode.TabInputText && tab.input.uri.toString() === uri.toString()
+			);
+			if (tabs.length) {
+				await vscode.window.tabGroups.close(tabs, true);
+			}
+			await fs.promises.rm(directory, { recursive: true, force: true });
+		}
+	});
+
+	test('renders shape inspector metadata and drawer contract without zoom buttons', async () => {
+		const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'tsqx-inspector-preview-'));
+		const sourcePath = path.join(directory, 'shapes.tsqx');
+		const source = '~triangle A B C\nA--B--C--cycle / fill1 / given\ncircumcircle A B C / circ\nA--B / blue\n!draw((0, 0)--(1, 0), red);\n';
+		const evaluated = evaluateTsqxNative(source, { theme: 'okabe-ito', extraArgs: ['-p'] });
+		assert.strictEqual(evaluated.supported, true);
+		assert.ok(evaluated.scene);
+		const { svg } = renderNativeSvg(evaluated.scene);
+		assert.match(svg, /data-tsqx-kind="shape"[^>]*data-tsqx-editable="true"[^>]*data-tsqx-shape-kind="polygon"/);
+		assert.match(svg, /data-tsqx-kind="shape"[^>]*data-tsqx-editable="true"[^>]*data-tsqx-shape-kind="circle"/);
+		assert.match(svg, /data-tsqx-kind="shape"[^>]*data-tsqx-editable="true"[^>]*data-tsqx-shape-kind="segment"/);
+		assert.match(svg, /data-tsqx-kind="shape"[^>]*data-tsqx-editable="false"[^>]*data-tsqx-readonly-reason="raw-asymptote"/);
+
+		const manager = new PreviewManager();
+		try {
+			manager.showInstant(sourcePath, {
+				supported: true,
+				svg,
+				checks: [],
+				points: {},
+				theme: 'okabe-ito',
+				elapsedMs: 0,
+			}, undefined, 1);
+			const panel = manager['panels'].get(sourcePath);
+			assert.ok(panel);
+			assert.doesNotMatch(panel.webview.html, /<button|zoomIn|zoomOut|getElementById\('(?:actual|fit)'\)/);
+			assert.match(panel.webview.html, /id="viewport" tabindex="0"/);
+			assert.match(panel.webview.html, /id="inspector"/);
+			assert.match(panel.webview.html, /selectObject/);
+			assert.match(panel.webview.html, /setDrawStyle/);
+		} finally {
+			manager.dispose();
+			await fs.promises.rm(directory, { recursive: true, force: true });
+		}
+	});
+
+	test('applies reversible draw style edits preserving comments, CRLF, and read-only guards', async () => {
+		const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'tsqx-style-sync-'));
+		const uri = vscode.Uri.file(path.join(directory, 'styles.tsqx'));
+		const original = '# keep comment\r\n~triangle A B C\r\nA--B--C--cycle / fill1 / given # tri\r\nA--B / blue # seg\r\n!draw((0, 0)--(1, 0), red);\r\n';
+		await fs.promises.writeFile(uri.fsPath, original);
+
+		const document = await vscode.workspace.openTextDocument(uri);
+		await vscode.window.showTextDocument(document);
+		try {
+			const stale = await applyDrawStyleEdit(document, {
+				targetId: 'draw:L3',
+				outlineRole: 'key',
+				documentVersion: document.version + 1,
+			}, ['-p']);
+			assert.strictEqual(stale.applied, false);
+			assert.strictEqual(stale.reason, 'stale-version');
+			assert.strictEqual(document.getText(), original);
+
+			const readOnlyRaw = await applyDrawStyleEdit(document, {
+				targetId: 'raw:L5',
+				outlineRole: 'key',
+				documentVersion: document.version,
+			}, ['-p']);
+			assert.strictEqual(readOnlyRaw.applied, false);
+			assert.strictEqual(readOnlyRaw.reason, 'unsupported');
+			assert.strictEqual(document.getText(), original);
+
+			const editedRole = await applyDrawStyleEdit(document, {
+				targetId: 'draw:L3',
+				outlineRole: 'key',
+				documentVersion: document.version,
+			}, ['-p']);
+			assert.strictEqual(editedRole.applied, true);
+			assert.strictEqual(editedRole.changed, true);
+			const afterRole = document.getText();
+			assert.ok(afterRole.includes('# keep comment\r\n'));
+			assert.ok(afterRole.includes('A--B--C--cycle / fill1 / key # tri\r\n'));
+			assert.ok(afterRole.includes('A--B / blue # seg\r\n'));
+
+			const editedExplicit = await applyDrawStyleEdit(document, {
+				targetId: 'draw:L4',
+				explicitOutline: 'dashed green',
+				documentVersion: document.version,
+			}, ['-p']);
+			assert.strictEqual(editedExplicit.applied, true);
+			assert.strictEqual(editedExplicit.changed, true);
+			assert.ok(document.getText().includes('A--B / dashed green # seg\r\n'));
+
+			await vscode.commands.executeCommand('undo');
+			assert.strictEqual(document.getText(), afterRole);
+			await vscode.commands.executeCommand('undo');
+			assert.strictEqual(document.getText(), original);
+			await vscode.commands.executeCommand('redo');
+			assert.strictEqual(document.getText(), afterRole);
 			await vscode.commands.executeCommand('undo');
 			assert.strictEqual(document.getText(), original);
 		} finally {

@@ -1,8 +1,10 @@
 import * as crypto from 'crypto';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { type InspectedObject, type SemanticStyleOption } from './core';
 import { InstantPreviewResult } from './livePreviewEngine';
 import { LabelDirectionEditRequest } from './labelSync';
+import { DrawStyleEditRequest } from './styleSync';
 import {
   escapeHtml,
   getPreviewHtmlLang,
@@ -10,6 +12,17 @@ import {
   PreviewI18nStrings,
   serializeJsonForScript,
 } from './previewI18n';
+
+export interface ObjectSelectMessage {
+  readonly targetId: string | null;
+  readonly sourceLine?: number;
+  readonly documentVersion?: number;
+}
+
+export interface InspectorPayload {
+  readonly object: InspectedObject | null;
+  readonly catalog: readonly SemanticStyleOption[];
+}
 
 export interface FreePointDragMessage {
   readonly action: 'start' | 'move' | 'commit' | 'cancel';
@@ -36,8 +49,11 @@ export interface DragPreviewPayload {
 interface WebviewMessage {
   type?: string;
   line?: number;
-  targetId?: string;
+  targetId?: string | null;
   direction?: string | null;
+  outlineRole?: string | null;
+  fillRole?: string | null;
+  explicitOutline?: string | null;
   documentVersion?: number;
   sourceLine?: number;
   worldX?: number;
@@ -51,6 +67,8 @@ export class PreviewManager implements vscode.Disposable {
   private lineClickHandler?: (sourcePath: string, line: number) => void;
   private labelEditHandler?: (sourcePath: string, request: LabelDirectionEditRequest) => void;
   private freePointDragHandler?: (sourcePath: string, message: FreePointDragMessage) => void;
+  private selectObjectHandler?: (sourcePath: string, message: ObjectSelectMessage) => void;
+  private drawStyleEditHandler?: (sourcePath: string, request: DrawStyleEditRequest) => void;
   private closeHandler?: (sourcePath: string) => void;
 
   onDidClickLine(handler: (sourcePath: string, line: number) => void): void {
@@ -63,6 +81,21 @@ export class PreviewManager implements vscode.Disposable {
 
   onDidDragFreePoint(handler: (sourcePath: string, message: FreePointDragMessage) => void): void {
     this.freePointDragHandler = handler;
+  }
+
+  onDidSelectObject(handler: (sourcePath: string, message: ObjectSelectMessage) => void): void {
+    this.selectObjectHandler = handler;
+  }
+
+  onDidEditDrawStyle(handler: (sourcePath: string, request: DrawStyleEditRequest) => void): void {
+    this.drawStyleEditHandler = handler;
+  }
+
+  postInspector(sourcePath: string, payload: InspectorPayload): void {
+    void this.panels.get(sourcePath)?.webview.postMessage({
+      type: 'inspector',
+      ...payload,
+    });
   }
 
   onDidClose(handler: (sourcePath: string) => void): void {
@@ -231,6 +264,28 @@ export class PreviewManager implements vscode.Disposable {
           documentVersion,
           sourceLine,
         });
+      } else if (
+        message?.type === 'selectObject'
+        && (message.targetId === null || typeof message.targetId === 'string')
+      ) {
+        this.selectObjectHandler?.(sourcePath, {
+          targetId: message.targetId && message.targetId.length > 0 ? message.targetId : null,
+          sourceLine,
+          documentVersion,
+        });
+      } else if (
+        message?.type === 'setDrawStyle'
+        && typeof message.targetId === 'string'
+        && message.targetId.length > 0
+      ) {
+        this.drawStyleEditHandler?.(sourcePath, {
+          targetId: message.targetId,
+          outlineRole: message.outlineRole === undefined ? undefined : (message.outlineRole === null || typeof message.outlineRole === 'string' ? message.outlineRole : undefined),
+          fillRole: message.fillRole === undefined ? undefined : (message.fillRole === null || typeof message.fillRole === 'string' ? message.fillRole : undefined),
+          explicitOutline: message.explicitOutline === undefined ? undefined : (message.explicitOutline === null || typeof message.explicitOutline === 'string' ? message.explicitOutline : undefined),
+          documentVersion,
+          sourceLine,
+        });
       }
     });
     return panel;
@@ -282,7 +337,7 @@ function previewHtml(
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <style nonce="${nonce}">
     html, body { height: 100%; margin: 0; color: var(--vscode-foreground); background: var(--vscode-editor-background); }
-    body { display: grid; grid-template-rows: auto auto 1fr; font-family: var(--vscode-font-family); }
+    body { display: grid; grid-template-rows: auto auto 1fr auto; font-family: var(--vscode-font-family); }
     #toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--vscode-panel-border); }
     .badge { font-size: 11px; padding: 2px 7px; border-radius: 10px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
     .badge.ok { background: #1b6e35; color: #ffffff; }
@@ -302,8 +357,24 @@ function previewHtml(
     #instantHost [data-tsqx-kind="dot"][data-tsqx-editable="true"]:hover { filter: drop-shadow(0 0 3px var(--vscode-focusBorder, #007fd4)); }
     #instantHost [data-tsqx-kind="dot"][data-tsqx-editable="true"].dragging { cursor: grabbing; }
     #instantHost [data-tsqx-kind="dot"].selected { filter: drop-shadow(0 0 3px var(--vscode-focusBorder, #007fd4)); }
+    #instantHost [data-tsqx-kind="shape"].selected { filter: drop-shadow(0 0 3px var(--vscode-focusBorder, #007fd4)); }
     #instantHost.degenerate svg { opacity: 0.65; }
     #instantHost svg { display: block; width: 100%; height: auto; }
+    #inspector { display: none; flex-direction: column; gap: 6px; padding: 8px 12px; font-size: 12px; border-top: 1px solid var(--vscode-panel-border); background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); text-align: left; }
+    #inspector.open { display: flex; }
+    .inspector-header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .inspector-title { font-weight: 600; font-family: var(--vscode-editor-font-family, monospace); }
+    .inspector-meta { opacity: .75; font-size: 11px; }
+    .inspector-close { margin-left: auto; cursor: pointer; font-size: 11px; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--vscode-panel-border); user-select: none; }
+    .inspector-close:hover { background: var(--vscode-toolbar-hoverBackground, rgba(128,128,128,.2)); }
+    .inspector-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .inspector-label { font-size: 11px; opacity: .8; min-width: 52px; }
+    .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 10px; font-size: 11px; cursor: pointer; border: 1px solid var(--vscode-panel-border); user-select: none; background: var(--vscode-editor-background); }
+    .chip:hover { border-color: var(--vscode-focusBorder, #007fd4); }
+    .chip.active { border-color: var(--vscode-focusBorder, #007fd4); background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); font-weight: 600; }
+    .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 50%; border: 1px solid rgba(128,128,128,.45); }
+    .inspector-input { font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; padding: 2px 6px; min-width: 170px; color: var(--vscode-input-foreground, var(--vscode-foreground)); background: var(--vscode-input-background, var(--vscode-editor-background)); border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); border-radius: 3px; }
+    .inspector-expr { font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; opacity: .9; }
     #error { display: none; color: var(--vscode-errorForeground); padding: 8px; }
   </style>
 </head>
@@ -320,6 +391,7 @@ function previewHtml(
     <div id="instantHost"></div>
     <img id="figure" src="${svgUri}" alt="${escapeHtml(i18n.figureAlt)}">
   </div>
+  <div id="inspector" role="region" aria-live="polite"></div>
   <script nonce="${nonce}">
     const i18n = ${serializeJsonForScript(i18n)};
     const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -420,11 +492,235 @@ function previewHtml(
     const checksBadge = document.getElementById('checksBadge');
     const dragBadge = document.getElementById('dragBadge');
     const checksBanner = document.getElementById('checksBanner');
+    const inspectorEl = document.getElementById('inspector');
     const error = document.getElementById('error');
     const status = document.getElementById('status');
     const saved = vscode.getState() || {};
     let zoom = saved.zoom || 1;
     let pendingScroll = { left: saved.left || 0, top: saved.top || 0 };
+
+    function kindLabel(kind) {
+      if (kind === 'point') { return i18n.inspectorKindPoint; }
+      if (kind === 'segment') { return i18n.inspectorKindSegment; }
+      if (kind === 'polygon') { return i18n.inspectorKindPolygon; }
+      if (kind === 'circle') { return i18n.inspectorKindCircle; }
+      if (kind === 'arc') { return i18n.inspectorKindArc; }
+      if (kind === 'mark') { return i18n.inspectorKindMark; }
+      if (kind === 'raw') { return i18n.inspectorKindRaw; }
+      return i18n.inspectorKindPath;
+    }
+    function hideInspector() {
+      inspectorEl.classList.remove('open');
+      inspectorEl.replaceChildren();
+    }
+    function postSelectObject(targetId, sourceLine) {
+      vscode.postMessage({
+        type: 'selectObject',
+        targetId: targetId || null,
+        sourceLine: sourceLine || undefined,
+        documentVersion: currentDocVersion,
+      });
+    }
+    function makeChip(label, active, swatchColor, onActivate) {
+      const chip = document.createElement('span');
+      chip.className = active ? 'chip active' : 'chip';
+      chip.setAttribute('role', 'button');
+      chip.setAttribute('tabindex', '0');
+      if (swatchColor) {
+        const swatch = document.createElement('span');
+        swatch.className = 'swatch';
+        swatch.style.backgroundColor = swatchColor;
+        chip.appendChild(swatch);
+      }
+      const text = document.createElement('span');
+      text.textContent = label;
+      chip.appendChild(text);
+      const activate = () => onActivate();
+      chip.addEventListener('click', activate);
+      chip.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          e.stopPropagation();
+          activate();
+        }
+      });
+      return chip;
+    }
+    function renderInspector(obj, catalog) {
+      if (!obj) {
+        hideInspector();
+        return;
+      }
+      inspectorEl.replaceChildren();
+      const header = document.createElement('div');
+      header.className = 'inspector-header';
+      const title = document.createElement('span');
+      title.className = 'inspector-title';
+      title.textContent = kindLabel(obj.objectKind) + ' · ' + obj.title;
+      header.appendChild(title);
+      const lineBadge = document.createElement('span');
+      lineBadge.className = 'inspector-meta';
+      lineBadge.textContent = formatTemplate(i18n.inspectorLineTemplate, obj.line);
+      header.appendChild(lineBadge);
+      if (obj.style && obj.style.hasExplicitColor) {
+        const expTag = document.createElement('span');
+        expTag.className = 'badge';
+        expTag.textContent = i18n.inspectorExplicitColorTag;
+        header.appendChild(expTag);
+      }
+      const closeBtn = document.createElement('span');
+      closeBtn.className = 'inspector-close';
+      closeBtn.setAttribute('role', 'button');
+      closeBtn.setAttribute('tabindex', '0');
+      closeBtn.textContent = i18n.inspectorClose;
+      const closeAction = () => clearSelection();
+      closeBtn.addEventListener('click', closeAction);
+      closeBtn.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          closeAction();
+        }
+      });
+      header.appendChild(closeBtn);
+      inspectorEl.appendChild(header);
+
+      const exprRow = document.createElement('div');
+      exprRow.className = 'inspector-row';
+      const exprText = document.createElement('span');
+      exprText.className = 'inspector-expr';
+      exprText.textContent = obj.expression;
+      exprRow.appendChild(exprText);
+      const depsText = document.createElement('span');
+      depsText.className = 'inspector-meta';
+      depsText.textContent = formatTemplate(i18n.inspectorDepsTemplate, obj.dependsOn.length, obj.dependents.length);
+      exprRow.appendChild(depsText);
+      inspectorEl.appendChild(exprRow);
+
+      if (obj.point) {
+        const ptRow = document.createElement('div');
+        ptRow.className = 'inspector-row';
+        const dirText = document.createElement('span');
+        dirText.className = 'inspector-meta';
+        dirText.textContent = formatTemplate(
+          i18n.inspectorLabelDirTemplate,
+          obj.point.directionText || i18n.inspectorDefaultDir
+        );
+        ptRow.appendChild(dirText);
+        if (obj.point.labelEditable && obj.point.directionText) {
+          ptRow.appendChild(makeChip(i18n.inspectorResetLabel, false, null, () => {
+            vscode.postMessage({
+              type: 'setLabelDirection',
+              targetId: obj.targetId,
+              direction: null,
+              documentVersion: currentDocVersion,
+              sourceLine: obj.line,
+            });
+          }));
+        }
+        inspectorEl.appendChild(ptRow);
+      } else if (obj.objectKind === 'raw') {
+        const roRow = document.createElement('div');
+        roRow.className = 'inspector-meta';
+        roRow.textContent = i18n.inspectorReadOnlyShape;
+        inspectorEl.appendChild(roRow);
+      } else if (obj.style && obj.editable) {
+        const roleRow = document.createElement('div');
+        roleRow.className = 'inspector-row';
+        const roleLbl = document.createElement('span');
+        roleLbl.className = 'inspector-label';
+        roleLbl.textContent = i18n.inspectorRoleLabel;
+        roleRow.appendChild(roleLbl);
+        const outlineOpts = Array.isArray(catalog) ? catalog.filter(c => c.category === 'outline' && !c.legacy) : [];
+        for (const opt of outlineOpts) {
+          const isActive = obj.style.semanticOutlineRole === opt.name;
+          roleRow.appendChild(makeChip(opt.name, isActive, opt.color, () => {
+            vscode.postMessage({
+              type: 'setDrawStyle',
+              targetId: obj.targetId,
+              outlineRole: opt.name,
+              documentVersion: currentDocVersion,
+              sourceLine: obj.line,
+            });
+          }));
+        }
+        roleRow.appendChild(makeChip(i18n.inspectorNone, !obj.style.outlineText, null, () => {
+          vscode.postMessage({
+            type: 'setDrawStyle',
+            targetId: obj.targetId,
+            outlineRole: null,
+            documentVersion: currentDocVersion,
+            sourceLine: obj.line,
+          });
+        }));
+        inspectorEl.appendChild(roleRow);
+
+        if (obj.objectKind === 'circle' || obj.objectKind === 'polygon' || obj.objectKind === 'path' || Boolean(obj.style.fillText)) {
+          const fillRow = document.createElement('div');
+          fillRow.className = 'inspector-row';
+          const fillLbl = document.createElement('span');
+          fillLbl.className = 'inspector-label';
+          fillLbl.textContent = i18n.inspectorFillLabel;
+          fillRow.appendChild(fillLbl);
+          const fillOpts = Array.isArray(catalog) ? catalog.filter(c => c.category === 'fill') : [];
+          for (const opt of fillOpts) {
+            const isActive = obj.style.semanticFillRole === opt.name;
+            fillRow.appendChild(makeChip(opt.name, isActive, opt.color, () => {
+              vscode.postMessage({
+                type: 'setDrawStyle',
+                targetId: obj.targetId,
+                fillRole: opt.name,
+                documentVersion: currentDocVersion,
+                sourceLine: obj.line,
+              });
+            }));
+          }
+          fillRow.appendChild(makeChip(i18n.inspectorNone, !obj.style.fillText, null, () => {
+            vscode.postMessage({
+              type: 'setDrawStyle',
+              targetId: obj.targetId,
+              fillRole: null,
+              documentVersion: currentDocVersion,
+              sourceLine: obj.line,
+            });
+          }));
+          inspectorEl.appendChild(fillRow);
+        }
+
+        const penRow = document.createElement('div');
+        penRow.className = 'inspector-row';
+        const penLbl = document.createElement('span');
+        penLbl.className = 'inspector-label';
+        penLbl.textContent = i18n.inspectorCustomPenLabel;
+        penRow.appendChild(penLbl);
+        const penInput = document.createElement('input');
+        penInput.type = 'text';
+        penInput.id = 'customPenInput';
+        penInput.className = 'inspector-input';
+        penInput.value = obj.style.outlineText || '';
+        penInput.placeholder = i18n.inspectorCustomPenPlaceholder;
+        penInput.addEventListener('keydown', e => {
+          e.stopPropagation();
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            vscode.postMessage({
+              type: 'setDrawStyle',
+              targetId: obj.targetId,
+              explicitOutline: penInput.value,
+              documentVersion: currentDocVersion,
+              sourceLine: obj.line,
+            });
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            penInput.blur();
+            viewport.focus({ preventScroll: true });
+          }
+        });
+        penRow.appendChild(penInput);
+        inspectorEl.appendChild(penRow);
+      }
+
+      inspectorEl.classList.add('open');
+    }
 
     function setEditBadge(message, isError, autoClearMs) {
       if (editStatusTimer) {
@@ -452,13 +748,19 @@ function previewHtml(
       for (const el of instantHost.querySelectorAll('.selected')) {
         el.classList.remove('selected');
       }
+      hideInspector();
+      postSelectObject(null);
     }
     function applySelectionHighlight() {
       for (const el of instantHost.querySelectorAll('.selected')) {
         el.classList.remove('selected');
       }
       if (!selectedTargetId) { return; }
-      const selector = selectedKind === 'dot' ? '[data-tsqx-kind="dot"]' : '[data-tsqx-kind="label"]';
+      const selector = selectedKind === 'dot'
+        ? '[data-tsqx-kind="dot"]'
+        : selectedKind === 'shape'
+          ? '[data-tsqx-kind="shape"]'
+          : '[data-tsqx-kind="label"]';
       for (const el of instantHost.querySelectorAll(selector)) {
         if (el.getAttribute('data-tsqx-target-id') === selectedTargetId) {
           el.classList.add('selected');
@@ -572,6 +874,7 @@ function previewHtml(
     }
     function showExact() {
       cancelActiveDrag();
+      hideInspector();
       error.style.display = 'none';
       instantHost.style.display = 'none';
       image.style.display = 'inline-block';
@@ -626,6 +929,8 @@ function previewHtml(
     }, { passive: false });
     viewport.addEventListener('keydown', event => {
       if (event.ctrlKey || event.metaKey || event.altKey) { return; }
+      const tag = event.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') { return; }
       if (event.key === 'Escape') {
         if (!cancelActiveDrag()) {
           clearSelection();
@@ -667,7 +972,9 @@ function previewHtml(
       if (event.pointerType === 'mouse' && event.button !== 0) { return; }
       const hitEl = event.target?.closest('[data-tsqx-kind="label"], [data-tsqx-kind="dot"]');
       if (!hitEl) {
-        clearSelection();
+        if (!event.target?.closest('[data-tsqx-kind="shape"]')) {
+          clearSelection();
+        }
         return;
       }
       viewport.focus({ preventScroll: true });
@@ -875,6 +1182,9 @@ function previewHtml(
           if (!state.editable) {
             setEditBadge(readOnlyPointText(state.readOnlyReason), false, 2500);
           }
+          if (state.targetId) {
+            postSelectObject(state.targetId, state.sourceLine);
+          }
           if (state.sourceLine > 0) {
             vscode.postMessage({ type: 'revealLine', line: state.sourceLine });
           }
@@ -916,6 +1226,9 @@ function previewHtml(
         if (!state.editable) {
           setEditBadge(readOnlyText(state.readOnlyReason), false, 2500);
         }
+        if (state.targetId) {
+          postSelectObject(state.targetId, state.sourceLine);
+        }
         if (state.sourceLine > 0) {
           vscode.postMessage({ type: 'revealLine', line: state.sourceLine });
         }
@@ -946,6 +1259,24 @@ function previewHtml(
     instantHost.addEventListener('click', event => {
       if (suppressClick) {
         suppressClick = false;
+        return;
+      }
+      const shapeEl = event.target?.closest('[data-tsqx-kind="shape"]');
+      if (shapeEl) {
+        const targetId = shapeEl.getAttribute('data-tsqx-target-id') || '';
+        const line = Number(shapeEl.getAttribute('data-tsqx-line')) || 0;
+        if (targetId) {
+          selectedKind = 'shape';
+          selectedTargetId = targetId;
+          selectedEditable = shapeEl.getAttribute('data-tsqx-editable') === 'true';
+          selectedDirToken = '';
+          selectedSourceLine = line;
+          applySelectionHighlight();
+          postSelectObject(targetId, line);
+        }
+        if (Number.isSafeInteger(line) && line > 0) {
+          vscode.postMessage({ type: 'revealLine', line });
+        }
         return;
       }
       const target = event.target?.closest('[data-tsqx-line]');
@@ -1011,6 +1342,8 @@ function previewHtml(
         }
       } else if (event.data.type === 'editStatus') {
         setEditBadge(event.data.message, Boolean(event.data.isError), 3500);
+      } else if (event.data.type === 'inspector') {
+        renderInspector(event.data.object || null, event.data.catalog || []);
       } else if (event.data.type === 'dragPreview') {
         renderChecks(event.data.checks);
         const isDegenerate = event.data.status === 'degenerate';

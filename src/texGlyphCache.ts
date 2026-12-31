@@ -3,14 +3,9 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { runProcess } from './compiler';
+import type { CachedTexGlyph, GlyphProvider } from './core/types';
 
-export interface CachedTexGlyph {
-  widthPt: number;
-  heightPt: number;
-  viewBox: string;
-  defs: string;
-  body: string;
-}
+export type { CachedTexGlyph, GlyphProvider };
 
 export interface TexGlyphExtractOptions {
   pdflatexPath?: string;
@@ -33,7 +28,7 @@ export function glyphCacheKey(texLabel: string, fontSizePt: number): string {
  * are extracted asynchronously in a single batched `pdflatex` run and cached
  * across sessions.
  */
-export class TexGlyphCache {
+export class TexGlyphCache implements GlyphProvider {
   private readonly entries = new Map<string, CachedTexGlyph>();
   private readonly inFlight = new Set<string>();
   private loaded = false;

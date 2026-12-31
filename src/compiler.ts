@@ -3,9 +3,12 @@ import {
   canUseTypescriptBackend,
   hasExplicitTsqxSizeArg,
   parseTranspilerArgs,
+  shiftLineMapForInlinedLdgeo,
   transpileTsqxWithSourceMap,
   TranspileSyntaxError,
 } from './transpiler';
+
+export { shiftLineMapForInlinedLdgeo };
 import * as path from 'path';
 import * as fs from 'fs';
 import {
@@ -165,38 +168,6 @@ async function runPythonTranspiler(
   return runProcess(command, args, { cwd, timeoutMs, signal, input });
 }
 
-const BEGIN_LDGEO_MARKER_RE = /^\/\/ --- Begin inlined ldgeo\.asy \(theme: [^)\r\n]+\) ---[ \t]*$/;
-const END_LDGEO_MARKER_RE = /^\/\/ --- End inlined ldgeo\.asy ---[ \t]*$/;
-
-export function shiftLineMapForInlinedLdgeo(
-  rawAsy: string,
-  themedAsy: string,
-  lineMap?: ReadonlyMap<number, number>
-): Map<number, number> | undefined {
-  if (!lineMap) {
-    return undefined;
-  }
-  const themedLines = themedAsy.replace(/\r\n?/g, '\n').split('\n');
-  const beginIdx = themedLines.findIndex(line => BEGIN_LDGEO_MARKER_RE.test(line));
-  if (beginIdx < 0) {
-    return new Map(lineMap);
-  }
-  const endIdx = themedLines.findIndex((line, idx) => idx > beginIdx && END_LDGEO_MARKER_RE.test(line));
-  if (endIdx < 0) {
-    return new Map(lineMap);
-  }
-  const insertStartLine = beginIdx + 1;
-  const rawLines = rawAsy.replace(/\r\n?/g, '\n').split('\n');
-  const delta = themedLines.length - rawLines.length;
-  if (delta <= 0) {
-    return new Map(lineMap);
-  }
-  const shifted = new Map<number, number>();
-  for (const [asyLine, sourceLine] of lineMap) {
-    shifted.set(asyLine >= insertStartLine ? asyLine + delta : asyLine, sourceLine);
-  }
-  return shifted;
-}
 
 async function applyBookThemeScript(
   rawAsy: string,

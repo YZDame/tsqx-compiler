@@ -87,17 +87,17 @@ export class TsqxSidebarProvider implements vscode.TreeDataProvider<vscode.TreeI
 export function diagramThemes() {
 	return [
 		{ value: 'auto', label: vscode.l10n.t('Automatic'), description: vscode.l10n.t('Use project colors when available') },
-		{ value: 'latte', label: vscode.l10n.t('Catppuccin Latte'), description: vscode.l10n.t('Soft colors for light pages') },
-		{ value: 'tol-muted', label: vscode.l10n.t('Paul Tol Muted'), description: vscode.l10n.t('Muted colors for dense diagrams') },
-		{ value: 'okabe-ito', label: vscode.l10n.t('Okabe–Ito'), description: vscode.l10n.t('Colorblind-friendly diagrams') },
+		{ value: 'latte', label: 'Catppuccin Latte', description: vscode.l10n.t('Soft colors for light pages') },
+		{ value: 'tol-muted', label: 'Paul Tol Muted', description: vscode.l10n.t('Muted colors for dense diagrams') },
+		{ value: 'okabe-ito', label: 'Okabe–Ito', description: vscode.l10n.t('Colorblind-friendly diagrams') },
 		{ value: 'okabe-ito-v1', label: vscode.l10n.t('Okabe–Ito Original'), description: vscode.l10n.t('Match earlier diagrams') },
-		{ value: 'matlab', label: vscode.l10n.t('MATLAB'), description: vscode.l10n.t('Match scientific plots') },
-		{ value: 'colormath', label: vscode.l10n.t('ColorMath'), description: vscode.l10n.t('Match ColorMath handouts') },
+		{ value: 'matlab', label: 'MATLAB', description: vscode.l10n.t('Match scientific plots') },
+		{ value: 'colormath', label: 'ColorMath', description: vscode.l10n.t('Match ColorMath handouts') },
 		{ value: 'classic', label: vscode.l10n.t('Classic'), description: vscode.l10n.t('Olympiad handouts') },
 		{ value: 'print', label: vscode.l10n.t('Monochrome'), description: vscode.l10n.t('Photocopies and exam papers') },
-		{ value: 'flexoki', label: vscode.l10n.t('Flexoki'), description: vscode.l10n.t('Warm tones for extended reading') },
+		{ value: 'flexoki', label: 'Flexoki', description: vscode.l10n.t('Warm tones for extended reading') },
 		{ value: 'slides', label: vscode.l10n.t('Slides'), description: vscode.l10n.t('Bold lines for large screens') },
-		{ value: 'evan', label: vscode.l10n.t('Evan'), description: vscode.l10n.t('Match Evan-style geometry notes') },
+		{ value: 'evan', label: 'Evan', description: vscode.l10n.t('Match Evan-style geometry notes') },
 		{ value: 'none', label: vscode.l10n.t('No theme'), description: vscode.l10n.t('Use your own drawing styles') },
 	] as const;
 }

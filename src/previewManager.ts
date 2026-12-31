@@ -884,15 +884,10 @@ function previewHtml(
           setEditBadge(readOnlyPointText(state.readOnlyReason), false, 3000);
           return;
         }
-        if (state.lastStatus === 'degenerate') {
-          if (state.started) {
-            vscode.postMessage({ type: 'dragFreePointCancel', targetId: state.targetId });
-          }
-          return;
-        }
         const liveSvg = instantHost.querySelector('svg') || state.svg;
         const world = clientToWorld(liveSvg, state.layout, event.clientX, event.clientY) ?? state.pendingMove;
         if (state.started && world) {
+          setEditBadge(dragBadge.textContent, false, 1800);
           vscode.postMessage({
             type: 'dragFreePointCommit',
             targetId: state.targetId,

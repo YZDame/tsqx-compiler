@@ -90,6 +90,52 @@ export type LabelEditReadOnlyReason =
   | 'no-label'
   | 'unsupported-syntax';
 
+export type PointEditReadOnlyReason =
+  | 'constructed'
+  | 'template-generated'
+  | 'raw-asymptote'
+  | 'unsupported-syntax';
+
+export interface FreePointDragEncodeOptions {
+  readonly gridStep?: number;
+  readonly angleStepDeg?: number;
+  readonly precision?: number;
+  readonly fineStep?: boolean;
+}
+
+export type FreePointEditValue =
+  | { readonly kind: 'coords'; readonly x: number; readonly y: number; readonly precision?: number }
+  | { readonly kind: 'dir'; readonly angleDeg: number; readonly precision?: number };
+
+export interface NativeSceneLayout {
+  readonly minX: number;
+  readonly minY: number;
+  readonly maxX: number;
+  readonly maxY: number;
+  readonly scale: number;
+  readonly margin: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface NativeIntersectionRecord {
+  readonly key: string;
+  readonly sourceLine: number;
+  readonly op: 'IP' | 'OP' | 'other' | 'otherPt' | 'tangentPtR';
+  readonly point: { readonly x: number; readonly y: number };
+  readonly candidates: readonly { readonly x: number; readonly y: number }[];
+  readonly selectedIndex: number;
+}
+
+export interface IntersectionBranchSwitch {
+  readonly key: string;
+  readonly sourceLine: number;
+  readonly op: NativeIntersectionRecord['op'];
+  readonly previousPoint: { readonly x: number; readonly y: number };
+  readonly currentPoint: { readonly x: number; readonly y: number };
+  readonly alternatePoint: { readonly x: number; readonly y: number };
+}
+
 export interface LabelDragEncodeOptions {
   readonly offsetPt?: number;
   readonly angleStepDeg?: number;

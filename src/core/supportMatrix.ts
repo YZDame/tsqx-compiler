@@ -25,7 +25,7 @@ export const CORE_SUPPORT_MATRIX: readonly SupportMatrixEntry[] = [
     category: 'Editing',
     nativeCore: 'supported',
     asymptoteBackend: 'n/a',
-    notes: 'Covers label direction (`encodeLabelDirection`: degree snap, `rRdeg` radial offset, compass preservation) / option, free numeric `(x, y)` / `dir angle` points, and draw style tokens. Constructed geometry, `~triangle`/`~regular` templates, unlabeled points, and raw Asymptote targets remain read-only.',
+    notes: 'Covers label direction (`encodeLabelDirection`: degree snap, `rRdeg` radial offset, compass preservation) / option, free numeric `(x, y)` / `dir angle` points (`encodeFreePointValue`, `createFreePointDragSession` with dependency recalculation, locked viewport layout, degeneracy guards, and intersection branch-switch warnings), and draw style tokens. Constructed geometry, `~triangle`/`~regular` templates, unlabeled points without a direction span, and raw Asymptote targets remain read-only.',
   },
   {
     feature: 'Special macros (`~triangle`, `~regular`)',

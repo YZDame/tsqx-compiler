@@ -3,6 +3,8 @@ import {
   DIAGNOSTIC_CODES,
   type EditIntent,
   type EncodedLabelDirection,
+  type FreePointDragEncodeOptions,
+  type FreePointEditValue,
   type LabelDragEncodeOptions,
   type PatchResult,
   type TextPatch,
@@ -73,6 +75,54 @@ export function encodeLabelDirection(
       x: radiusFactor * Math.cos(rad),
       y: radiusFactor * Math.sin(rad),
     },
+  };
+}
+
+export function encodeFreePointValue(
+  kind: 'coords' | 'dir',
+  worldX: number,
+  worldY: number,
+  options: FreePointDragEncodeOptions = {}
+): { value: FreePointEditValue; displayText: string } {
+  if (kind === 'coords') {
+    const precision = options.precision ?? (options.fineStep ? 3 : 2);
+    const step = options.gridStep && Number.isFinite(options.gridStep) && options.gridStep > 0
+      ? options.gridStep
+      : 0;
+    const sanitize = (v: number) => {
+      if (!Number.isFinite(v)) {
+        return 0;
+      }
+      return step > 0 ? Math.round(v / step) * step : v;
+    };
+    const xVal = Number(formatNumber(sanitize(worldX), precision));
+    const yVal = Number(formatNumber(sanitize(worldY), precision));
+    return {
+      value: { kind: 'coords', x: xVal, y: yVal, precision },
+      displayText: `(${formatNumber(xVal, precision)}, ${formatNumber(yVal, precision)})`,
+    };
+  }
+
+  const dist = Math.hypot(worldX, worldY);
+  const precision = options.precision ?? (options.fineStep ? 1 : 0);
+  const step = options.angleStepDeg && Number.isFinite(options.angleStepDeg) && options.angleStepDeg > 0
+    ? options.angleStepDeg
+    : (options.fineStep ? 0.1 : 1);
+  let angleDeg = 0;
+  if (Number.isFinite(worldX) && Number.isFinite(worldY) && dist >= 1e-6) {
+    const rawDeg = ((Math.atan2(worldY, worldX) * 180) / Math.PI % 360 + 360) % 360;
+    const snapped = Math.round(rawDeg / step) * step;
+    angleDeg = ((snapped % 360) + 360) % 360;
+    if (Math.abs(angleDeg - 360) < 1e-9 || angleDeg === 360) {
+      angleDeg = 0;
+    }
+  }
+  const formatted = formatNumber(angleDeg, precision);
+  const numericAngle = formatted === '360' ? 0 : Number(formatted);
+  const displayAngle = formatNumber(numericAngle, precision);
+  return {
+    value: { kind: 'dir', angleDeg: numericAngle, precision },
+    displayText: `dir ${displayAngle}`,
   };
 }
 
@@ -383,10 +433,14 @@ export function createEditPatch(source: string, intent: EditIntent, options?: Tr
       const p = intent.value.precision ?? 4;
       const newText = `(${formatNumber(intent.value.x, p)}, ${formatNumber(intent.value.y, p)})`;
       const span = pt.freePoint.valueSpan;
+      const expectedText = source.slice(span.startOffset, span.endOffset);
+      if (newText === expectedText) {
+        return { ok: true, source, patches: [], inversePatches: [] };
+      }
       return applyTextPatches(source, [{
         startOffset: span.startOffset,
         endOffset: span.endOffset,
-        expectedText: source.slice(span.startOffset, span.endOffset),
+        expectedText,
         newText,
         span,
       }]);
@@ -403,10 +457,14 @@ export function createEditPatch(source: string, intent: EditIntent, options?: Tr
     const p = intent.value.precision ?? 4;
     const newText = formatNumber(intent.value.angleDeg, p);
     const span = pt.freePoint.angleSpan;
+    const expectedText = source.slice(span.startOffset, span.endOffset);
+    if (newText === expectedText) {
+      return { ok: true, source, patches: [], inversePatches: [] };
+    }
     return applyTextPatches(source, [{
       startOffset: span.startOffset,
       endOffset: span.endOffset,
-      expectedText: source.slice(span.startOffset, span.endOffset),
+      expectedText,
       newText,
       span,
     }]);

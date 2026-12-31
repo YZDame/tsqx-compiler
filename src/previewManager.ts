@@ -11,6 +11,28 @@ import {
   serializeJsonForScript,
 } from './previewI18n';
 
+export interface FreePointDragMessage {
+  readonly action: 'start' | 'move' | 'commit' | 'cancel';
+  readonly targetId: string;
+  readonly worldX?: number;
+  readonly worldY?: number;
+  readonly fineStep?: boolean;
+  readonly documentVersion?: number;
+  readonly sourceLine?: number;
+}
+
+export interface DragPreviewPayload {
+  readonly status: 'valid' | 'branch-switched' | 'degenerate';
+  readonly targetId: string;
+  readonly pointName: string;
+  readonly displayText: string;
+  readonly svg?: string;
+  readonly message?: string;
+  readonly line?: number;
+  readonly checks: readonly { name: string; message: string; passed: boolean; detail?: string }[];
+  readonly branchSwitch?: { readonly op: string; readonly line: number };
+}
+
 interface WebviewMessage {
   type?: string;
   line?: number;
@@ -18,6 +40,9 @@ interface WebviewMessage {
   direction?: string | null;
   documentVersion?: number;
   sourceLine?: number;
+  worldX?: number;
+  worldY?: number;
+  fineStep?: boolean;
 }
 
 export class PreviewManager implements vscode.Disposable {
@@ -25,6 +50,8 @@ export class PreviewManager implements vscode.Disposable {
 
   private lineClickHandler?: (sourcePath: string, line: number) => void;
   private labelEditHandler?: (sourcePath: string, request: LabelDirectionEditRequest) => void;
+  private freePointDragHandler?: (sourcePath: string, message: FreePointDragMessage) => void;
+  private closeHandler?: (sourcePath: string) => void;
 
   onDidClickLine(handler: (sourcePath: string, line: number) => void): void {
     this.lineClickHandler = handler;
@@ -32,6 +59,14 @@ export class PreviewManager implements vscode.Disposable {
 
   onDidEditLabel(handler: (sourcePath: string, request: LabelDirectionEditRequest) => void): void {
     this.labelEditHandler = handler;
+  }
+
+  onDidDragFreePoint(handler: (sourcePath: string, message: FreePointDragMessage) => void): void {
+    this.freePointDragHandler = handler;
+  }
+
+  onDidClose(handler: (sourcePath: string) => void): void {
+    this.closeHandler = handler;
   }
 
   show(sourcePath: string, svgPath: string): void {
@@ -82,6 +117,13 @@ export class PreviewManager implements vscode.Disposable {
     }
   }
 
+  postDragPreview(sourcePath: string, payload: DragPreviewPayload): void {
+    void this.panels.get(sourcePath)?.webview.postMessage({
+      type: 'dragPreview',
+      ...payload,
+    });
+  }
+
   invalidateExact(sourcePath: string): void {
     void this.panels.get(sourcePath)?.webview.postMessage({ type: 'invalidateExact' });
   }
@@ -127,8 +169,20 @@ export class PreviewManager implements vscode.Disposable {
     const lang = getPreviewHtmlLang(vscode.env.language);
     const i18n = getPreviewStrings(vscode.env.language, key => vscode.l10n.t(key));
     panel.webview.html = previewHtml(panel.webview, initialSvgPath, lang, i18n);
-    panel.onDidDispose(() => this.panels.delete(sourcePath));
+    panel.onDidDispose(() => {
+      this.panels.delete(sourcePath);
+      this.closeHandler?.(sourcePath);
+    });
     panel.webview.onDidReceiveMessage((message: WebviewMessage) => {
+      const documentVersion = typeof message?.documentVersion === 'number'
+        && Number.isSafeInteger(message.documentVersion) && message.documentVersion >= 0
+        ? message.documentVersion
+        : undefined;
+      const sourceLine = typeof message?.sourceLine === 'number'
+        && Number.isSafeInteger(message.sourceLine) && message.sourceLine > 0
+        ? message.sourceLine
+        : undefined;
+
       if (message?.type === 'revealLine' && typeof message.line === 'number'
         && Number.isSafeInteger(message.line) && message.line > 0) {
         this.lineClickHandler?.(sourcePath, message.line);
@@ -138,17 +192,42 @@ export class PreviewManager implements vscode.Disposable {
         && message.targetId.length > 0
         && (message.direction === null || typeof message.direction === 'string')
       ) {
-        const documentVersion = typeof message.documentVersion === 'number'
-          && Number.isSafeInteger(message.documentVersion) && message.documentVersion >= 0
-          ? message.documentVersion
-          : undefined;
-        const sourceLine = typeof message.sourceLine === 'number'
-          && Number.isSafeInteger(message.sourceLine) && message.sourceLine > 0
-          ? message.sourceLine
-          : undefined;
         this.labelEditHandler?.(sourcePath, {
           targetId: message.targetId,
           direction: message.direction,
+          documentVersion,
+          sourceLine,
+        });
+      } else if (
+        (message?.type === 'dragFreePointStart'
+          || message?.type === 'dragFreePointMove'
+          || message?.type === 'dragFreePointCommit'
+          || message?.type === 'dragFreePointCancel')
+        && typeof message.targetId === 'string'
+        && message.targetId.length > 0
+      ) {
+        const action = message.type === 'dragFreePointStart'
+          ? 'start'
+          : message.type === 'dragFreePointMove'
+            ? 'move'
+            : message.type === 'dragFreePointCommit'
+              ? 'commit'
+              : 'cancel';
+        const worldX = typeof message.worldX === 'number' && Number.isFinite(message.worldX)
+          ? message.worldX
+          : undefined;
+        const worldY = typeof message.worldY === 'number' && Number.isFinite(message.worldY)
+          ? message.worldY
+          : undefined;
+        if ((action === 'move' || action === 'commit') && (worldX === undefined || worldY === undefined)) {
+          return;
+        }
+        this.freePointDragHandler?.(sourcePath, {
+          action,
+          targetId: message.targetId,
+          worldX,
+          worldY,
+          fineStep: message.fineStep === true,
           documentVersion,
           sourceLine,
         });
@@ -219,6 +298,11 @@ function previewHtml(
     #instantHost [data-tsqx-kind="label"][data-tsqx-editable="true"] { cursor: grab; touch-action: none; user-select: none; }
     #instantHost [data-tsqx-kind="label"][data-tsqx-editable="true"].dragging { cursor: grabbing; }
     #instantHost [data-tsqx-kind="label"].selected { filter: drop-shadow(0 0 2px var(--vscode-focusBorder, #007fd4)); }
+    #instantHost [data-tsqx-kind="dot"][data-tsqx-editable="true"] { cursor: grab; touch-action: none; }
+    #instantHost [data-tsqx-kind="dot"][data-tsqx-editable="true"]:hover { filter: drop-shadow(0 0 3px var(--vscode-focusBorder, #007fd4)); }
+    #instantHost [data-tsqx-kind="dot"][data-tsqx-editable="true"].dragging { cursor: grabbing; }
+    #instantHost [data-tsqx-kind="dot"].selected { filter: drop-shadow(0 0 3px var(--vscode-focusBorder, #007fd4)); }
+    #instantHost.degenerate svg { opacity: 0.65; }
     #instantHost svg { display: block; width: 100%; height: auto; }
     #error { display: none; color: var(--vscode-errorForeground); padding: 8px; }
   </style>
@@ -285,6 +369,34 @@ function previewHtml(
       if (reason === 'raw-asymptote') { return i18n.readOnlyRawLabel; }
       return i18n.readOnlyUnsupportedLabel;
     }
+    function readOnlyPointText(reason) {
+      if (reason === 'constructed') { return i18n.readOnlyConstructedPoint; }
+      if (reason === 'template-generated') { return i18n.readOnlyTemplatePoint; }
+      if (reason === 'raw-asymptote') { return i18n.readOnlyRawPoint; }
+      return i18n.readOnlyUnsupportedPoint;
+    }
+    function readSvgLayout(svg) {
+      const minX = Number(svg.getAttribute('data-tsqx-min-x'));
+      const maxY = Number(svg.getAttribute('data-tsqx-max-y'));
+      const scale = Number(svg.getAttribute('data-tsqx-scale'));
+      const margin = Number(svg.getAttribute('data-tsqx-margin'));
+      if (!Number.isFinite(minX) || !Number.isFinite(maxY) || !Number.isFinite(scale) || scale <= 0 || !Number.isFinite(margin)) {
+        return null;
+      }
+      return { minX, maxY, scale, margin };
+    }
+    function clientToWorld(svg, layout, clientX, clientY) {
+      const ctm = svg.getScreenCTM();
+      if (!ctm || !layout) { return null; }
+      const ptObj = svg.createSVGPoint();
+      ptObj.x = clientX;
+      ptObj.y = clientY;
+      const svgPt = ptObj.matrixTransform(ctm.inverse());
+      return {
+        worldX: (svgPt.x - layout.margin) / layout.scale + layout.minX,
+        worldY: layout.maxY - (svgPt.y - layout.margin) / layout.scale,
+      };
+    }
 
     const vscode = acquireVsCodeApi();
     const viewport = document.getElementById('viewport');
@@ -294,6 +406,7 @@ function previewHtml(
     let hasInstantSvg = false;
     let currentDocVersion = undefined;
     let lastInstantMeta = null;
+    let selectedKind = null;
     let selectedTargetId = null;
     let selectedEditable = false;
     let selectedDirToken = '';
@@ -331,20 +444,22 @@ function previewHtml(
       }
     }
     function clearSelection() {
+      selectedKind = null;
       selectedTargetId = null;
       selectedEditable = false;
       selectedDirToken = '';
       selectedSourceLine = 0;
-      for (const el of instantHost.querySelectorAll('[data-tsqx-kind="label"].selected')) {
+      for (const el of instantHost.querySelectorAll('.selected')) {
         el.classList.remove('selected');
       }
     }
     function applySelectionHighlight() {
-      for (const el of instantHost.querySelectorAll('[data-tsqx-kind="label"].selected')) {
+      for (const el of instantHost.querySelectorAll('.selected')) {
         el.classList.remove('selected');
       }
       if (!selectedTargetId) { return; }
-      for (const el of instantHost.querySelectorAll('[data-tsqx-kind="label"]')) {
+      const selector = selectedKind === 'dot' ? '[data-tsqx-kind="dot"]' : '[data-tsqx-kind="label"]';
+      for (const el of instantHost.querySelectorAll(selector)) {
         if (el.getAttribute('data-tsqx-target-id') === selectedTargetId) {
           el.classList.add('selected');
           selectedEditable = el.getAttribute('data-tsqx-editable') === 'true';
@@ -401,10 +516,20 @@ function previewHtml(
       if (!dragState) { return false; }
       const state = dragState;
       dragState = null;
-      try { state.el.releasePointerCapture(state.pointerId); } catch {}
-      state.el.classList.remove('dragging');
-      restoreLabelPosition(state);
-      removeOverlay();
+      if (state.rafId) {
+        cancelAnimationFrame(state.rafId);
+      }
+      try { state.captureEl.releasePointerCapture(state.pointerId); } catch {}
+      instantHost.classList.remove('degenerate');
+      if (state.kind === 'dot') {
+        if (state.started) {
+          vscode.postMessage({ type: 'dragFreePointCancel', targetId: state.targetId });
+        }
+      } else {
+        state.el.classList.remove('dragging');
+        restoreLabelPosition(state);
+        removeOverlay();
+      }
       setEditBadge('', false, 0);
       return true;
     }
@@ -510,7 +635,7 @@ function previewHtml(
         return;
       }
       if ((event.key === 'Backspace' || event.key === 'Delete') && !dragState && !isShowingExact) {
-        if (selectedTargetId && selectedEditable && selectedDirToken) {
+        if (selectedKind === 'label' && selectedTargetId && selectedEditable && selectedDirToken) {
           vscode.postMessage({
             type: 'setLabelDirection',
             targetId: selectedTargetId,
@@ -540,20 +665,59 @@ function previewHtml(
     instantHost.addEventListener('pointerdown', event => {
       if (event.ctrlKey || event.metaKey || event.altKey) { return; }
       if (event.pointerType === 'mouse' && event.button !== 0) { return; }
-      const labelEl = event.target?.closest('[data-tsqx-kind="label"]');
-      if (!labelEl) {
+      const hitEl = event.target?.closest('[data-tsqx-kind="label"], [data-tsqx-kind="dot"]');
+      if (!hitEl) {
         clearSelection();
         return;
       }
       viewport.focus({ preventScroll: true });
       const svg = instantHost.querySelector('svg');
       if (!svg) { return; }
-      const targetId = labelEl.getAttribute('data-tsqx-target-id') || '';
-      const editable = labelEl.getAttribute('data-tsqx-editable') === 'true' && Boolean(targetId);
-      const origDirToken = labelEl.getAttribute('data-tsqx-dir-token') || '';
-      const sourceLine = Number(labelEl.getAttribute('data-tsqx-line')) || 0;
-      const isGroup = labelEl.tagName.toLowerCase() === 'g';
-      const origTransform = labelEl.getAttribute('transform');
+      const kind = hitEl.getAttribute('data-tsqx-kind');
+      const targetId = hitEl.getAttribute('data-tsqx-target-id') || '';
+      const editable = hitEl.getAttribute('data-tsqx-editable') === 'true' && Boolean(targetId);
+      const sourceLine = Number(hitEl.getAttribute('data-tsqx-line')) || 0;
+      const pointName = hitEl.getAttribute('data-tsqx-point-name') || '';
+
+      if (kind === 'dot') {
+        const layout = readSvgLayout(svg);
+        selectedKind = 'dot';
+        selectedTargetId = targetId || null;
+        selectedEditable = editable;
+        selectedDirToken = '';
+        selectedSourceLine = sourceLine;
+        applySelectionHighlight();
+        // Capture on instantHost (not dotEl) because dragPreview replaces the SVG element on every frame.
+        try { instantHost.setPointerCapture(event.pointerId); } catch {}
+        dragState = {
+          kind: 'dot',
+          pointerId: event.pointerId,
+          captureEl: instantHost,
+          el: hitEl,
+          svg,
+          layout,
+          startClientX: event.clientX,
+          startClientY: event.clientY,
+          moved: false,
+          started: false,
+          editable,
+          readOnlyReason: hitEl.getAttribute('data-tsqx-readonly-reason') || 'unsupported-syntax',
+          targetId,
+          pointName,
+          sourceLine,
+          lastStatus: 'valid',
+          pendingMove: null,
+          rafId: 0,
+        };
+        if (editable) {
+          event.preventDefault();
+        }
+        return;
+      }
+
+      const origDirToken = hitEl.getAttribute('data-tsqx-dir-token') || '';
+      const isGroup = hitEl.tagName.toLowerCase() === 'g';
+      const origTransform = hitEl.getAttribute('transform');
       let origTx = 0;
       let origTy = 0;
       if (isGroup && origTransform) {
@@ -563,33 +727,36 @@ function previewHtml(
           origTy = Number(m[2]) || 0;
         }
       }
-      const origX = labelEl.getAttribute('x');
-      const origY = labelEl.getAttribute('y');
+      const origX = hitEl.getAttribute('x');
+      const origY = hitEl.getAttribute('y');
+      selectedKind = 'label';
       selectedTargetId = targetId || null;
       selectedEditable = editable;
       selectedDirToken = origDirToken;
       selectedSourceLine = sourceLine;
       applySelectionHighlight();
-      try { labelEl.setPointerCapture(event.pointerId); } catch {}
+      try { hitEl.setPointerCapture(event.pointerId); } catch {}
       dragState = {
+        kind: 'label',
         pointerId: event.pointerId,
-        el: labelEl,
+        captureEl: hitEl,
+        el: hitEl,
         svg,
         startClientX: event.clientX,
         startClientY: event.clientY,
         moved: false,
         editable,
-        readOnlyReason: labelEl.getAttribute('data-tsqx-readonly-reason') || 'unsupported-syntax',
+        readOnlyReason: hitEl.getAttribute('data-tsqx-readonly-reason') || 'unsupported-syntax',
         targetId,
-        pointName: labelEl.getAttribute('data-tsqx-point-name') || '',
+        pointName,
         sourceLine,
         origDirToken,
         preferCompass: COMPASS_RE.test(origDirToken),
-        anchorX: Number(labelEl.getAttribute('data-tsqx-anchor-x')) || 0,
-        anchorY: Number(labelEl.getAttribute('data-tsqx-anchor-y')) || 0,
-        offsetPt: Number(labelEl.getAttribute('data-tsqx-offset-pt')) || 8.5,
-        origLabelX: Number(labelEl.getAttribute('data-tsqx-label-x')) || 0,
-        origLabelY: Number(labelEl.getAttribute('data-tsqx-label-y')) || 0,
+        anchorX: Number(hitEl.getAttribute('data-tsqx-anchor-x')) || 0,
+        anchorY: Number(hitEl.getAttribute('data-tsqx-anchor-y')) || 0,
+        offsetPt: Number(hitEl.getAttribute('data-tsqx-offset-pt')) || 8.5,
+        origLabelX: Number(hitEl.getAttribute('data-tsqx-label-x')) || 0,
+        origLabelY: Number(hitEl.getAttribute('data-tsqx-label-y')) || 0,
         isGroup,
         origTransform,
         origTx,
@@ -597,6 +764,7 @@ function previewHtml(
         origX,
         origY,
         nextToken: null,
+        rafId: 0,
       };
       if (editable) {
         event.preventDefault();
@@ -608,6 +776,49 @@ function previewHtml(
       const dist = Math.hypot(event.clientX - dragState.startClientX, event.clientY - dragState.startClientY);
       if (!dragState.moved && dist < 4) { return; }
       dragState.moved = true;
+
+      if (dragState.kind === 'dot') {
+        if (!dragState.editable) {
+          setEditBadge(readOnlyPointText(dragState.readOnlyReason), false, 0);
+          return;
+        }
+        const liveSvg = instantHost.querySelector('svg') || dragState.svg;
+        const world = clientToWorld(liveSvg, dragState.layout, event.clientX, event.clientY);
+        if (!world) { return; }
+        if (!dragState.started) {
+          dragState.started = true;
+          vscode.postMessage({
+            type: 'dragFreePointStart',
+            targetId: dragState.targetId,
+            documentVersion: currentDocVersion,
+            sourceLine: dragState.sourceLine || undefined,
+          });
+        }
+        dragState.pendingMove = {
+          worldX: world.worldX,
+          worldY: world.worldY,
+          fineStep: event.shiftKey,
+        };
+        if (!dragState.rafId) {
+          dragState.rafId = requestAnimationFrame(() => {
+            if (!dragState || dragState.kind !== 'dot' || !dragState.pendingMove) { return; }
+            const move = dragState.pendingMove;
+            dragState.pendingMove = null;
+            dragState.rafId = 0;
+            vscode.postMessage({
+              type: 'dragFreePointMove',
+              targetId: dragState.targetId,
+              worldX: move.worldX,
+              worldY: move.worldY,
+              fineStep: move.fineStep,
+              documentVersion: currentDocVersion,
+              sourceLine: dragState.sourceLine || undefined,
+            });
+          });
+        }
+        return;
+      }
+
       if (!dragState.editable) {
         setEditBadge(readOnlyText(dragState.readOnlyReason), false, 0);
         return;
@@ -644,7 +855,54 @@ function previewHtml(
       if (!dragState || event.pointerId !== dragState.pointerId) { return; }
       const state = dragState;
       dragState = null;
-      try { state.el.releasePointerCapture(state.pointerId); } catch {}
+      if (state.rafId) {
+        cancelAnimationFrame(state.rafId);
+      }
+      try { state.captureEl.releasePointerCapture(state.pointerId); } catch {}
+      instantHost.classList.remove('degenerate');
+
+      if (state.kind === 'dot') {
+        if (cancelled) {
+          if (state.started) {
+            vscode.postMessage({ type: 'dragFreePointCancel', targetId: state.targetId });
+          }
+          setEditBadge('', false, 0);
+          return;
+        }
+        suppressClick = true;
+        setTimeout(() => { suppressClick = false; }, 0);
+        if (!state.moved) {
+          if (!state.editable) {
+            setEditBadge(readOnlyPointText(state.readOnlyReason), false, 2500);
+          }
+          if (state.sourceLine > 0) {
+            vscode.postMessage({ type: 'revealLine', line: state.sourceLine });
+          }
+          return;
+        }
+        if (!state.editable) {
+          setEditBadge(readOnlyPointText(state.readOnlyReason), false, 3000);
+          return;
+        }
+        const liveSvg = instantHost.querySelector('svg') || state.svg;
+        const world = clientToWorld(liveSvg, state.layout, event.clientX, event.clientY) ?? state.pendingMove;
+        if (state.started && world) {
+          setEditBadge(dragBadge.textContent, false, 1800);
+          vscode.postMessage({
+            type: 'dragFreePointCommit',
+            targetId: state.targetId,
+            worldX: world.worldX,
+            worldY: world.worldY,
+            fineStep: event.shiftKey,
+            documentVersion: currentDocVersion,
+            sourceLine: state.sourceLine || undefined,
+          });
+        } else if (state.started) {
+          vscode.postMessage({ type: 'dragFreePointCancel', targetId: state.targetId });
+        }
+        return;
+      }
+
       state.el.classList.remove('dragging');
       removeOverlay();
       if (cancelled) {
@@ -753,6 +1011,52 @@ function previewHtml(
         }
       } else if (event.data.type === 'editStatus') {
         setEditBadge(event.data.message, Boolean(event.data.isError), 3500);
+      } else if (event.data.type === 'dragPreview') {
+        renderChecks(event.data.checks);
+        const isDegenerate = event.data.status === 'degenerate';
+        instantHost.classList.toggle('degenerate', isDegenerate);
+        if (dragState && dragState.kind === 'dot' && dragState.targetId === event.data.targetId) {
+          dragState.lastStatus = event.data.status;
+        }
+        if (event.data.svg) {
+          const parsed = new DOMParser().parseFromString(event.data.svg, 'image/svg+xml');
+          const svgEl = parsed.documentElement;
+          if (svgEl && svgEl.tagName.toLowerCase() === 'svg') {
+            // Do NOT call cancelActiveDrag() — keep instantHost pointer capture alive.
+            instantHost.replaceChildren(document.importNode(svgEl, true));
+            hasInstantSvg = true;
+            applySelectionHighlight();
+            if (dragState && dragState.kind === 'dot') {
+              for (const dotEl of instantHost.querySelectorAll('[data-tsqx-kind="dot"]')) {
+                if (dotEl.getAttribute('data-tsqx-target-id') === dragState.targetId) {
+                  dotEl.classList.add('dragging');
+                  break;
+                }
+              }
+            }
+          }
+        }
+        if (isDegenerate) {
+          setEditBadge(
+            formatTemplate(i18n.degenerateDragTemplate, event.data.line || '?', event.data.message || ''),
+            true,
+            0
+          );
+        } else if (event.data.status === 'branch-switched' && event.data.branchSwitch) {
+          const branchMsg = formatTemplate(
+            i18n.branchSwitchTemplate,
+            event.data.branchSwitch.op,
+            event.data.branchSwitch.line
+          );
+          const posMsg = formatTemplate(i18n.pointDragTemplate, event.data.pointName || '', event.data.displayText || '');
+          setEditBadge(posMsg + ' · ' + branchMsg, true, 0);
+        } else {
+          setEditBadge(
+            formatTemplate(i18n.pointDragTemplate, event.data.pointName || '', event.data.displayText || ''),
+            false,
+            0
+          );
+        }
       } else if (event.data.type === 'instant') {
         renderChecks(event.data.checks);
         currentDocVersion = typeof event.data.documentVersion === 'number'
@@ -764,6 +1068,7 @@ function previewHtml(
           const svgEl = parsed.documentElement;
           if (svgEl && svgEl.tagName.toLowerCase() === 'svg') {
             cancelActiveDrag();
+            instantHost.classList.remove('degenerate');
             instantHost.replaceChildren(document.importNode(svgEl, true));
             hasInstantSvg = true;
             const ms = typeof event.data.elapsedMs === 'number' ? event.data.elapsedMs.toFixed(1) : '0';

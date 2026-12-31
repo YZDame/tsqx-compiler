@@ -28,7 +28,9 @@ import { registerLanguageFeatures } from './languageFeatures';
 import { openFigureTemplate } from './templates';
 import { convertPdf, ExportFormat } from './pdfConverter';
 import { PreviewManager } from './previewManager';
+import { createFreePointDragSession, type FreePointDragSession } from './core';
 import { applyLabelDirectionEdit } from './labelSync';
+import { applyFreePointEdit } from './pointSync';
 import { ArtifactCache, computeArtifactCacheKey } from './artifactCache';
 import { BatchCompileJob, compileBatchWithAsyPool, WarmAsyWorker } from './asyWorkerPool';
 import { evaluateTsqxNative, renderNativeSvg } from './nativeEngine';
@@ -54,6 +56,7 @@ let outputChannel: vscode.OutputChannel;
 const compileDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const lintDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const instantPreviewDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const activeFreePointDrags = new Map<string, { session: FreePointDragSession; documentVersion: number }>();
 type PreviewCompilationResult = CompilationResult & { isPreviewCurrent: () => boolean };
 const compileCoordinator = new CompileCoordinator<PreviewCompilationResult | undefined>();
 const activeCompiles = new Set<string>();
@@ -160,6 +163,150 @@ export function activate(context: vscode.ExtensionContext) {
 				clearTimeout(pending);
 			}
 			refreshInstantPreview(doc);
+		}
+	});
+	previewManager.onDidClose((sourcePath) => {
+		activeFreePointDrags.delete(sourcePath);
+	});
+	previewManager.onDidDragFreePoint(async (sourcePath, message) => {
+		const uri = vscode.Uri.file(sourcePath);
+		const doc = findOpenSource(sourcePath) ?? await vscode.workspace.openTextDocument(uri);
+		const config = getConfig(uri);
+		let rawExtraArgs: string[];
+		try {
+			rawExtraArgs = normalizeExtraArgs(config.get<unknown>('extraTsqxArgs', ['-p']));
+		} catch {
+			rawExtraArgs = [];
+		}
+		const effectiveExtraArgs = buildEffectiveTsqxArgs(
+			rawExtraArgs,
+			normalizeScaleSetting(config.get<string>('scale', 'default'))
+		);
+
+		const clearTimer = () => {
+			const pending = instantPreviewDebounceTimers.get(sourcePath);
+			if (pending) {
+				clearTimeout(pending);
+			}
+		};
+
+		if (message.action === 'cancel') {
+			activeFreePointDrags.delete(sourcePath);
+			clearTimer();
+			refreshInstantPreview(doc);
+			return;
+		}
+
+		if (message.action === 'start') {
+			if (message.documentVersion !== undefined && doc.version !== message.documentVersion) {
+				activeFreePointDrags.delete(sourcePath);
+				clearTimer();
+				refreshInstantPreview(doc);
+				previewManager.notifyEditStatus(
+					sourcePath,
+					vscode.l10n.t('Point edit skipped because the source changed. Preview refreshed.'),
+					true
+				);
+				return;
+			}
+			const source = doc.getText();
+			const themeSetting = normalizeThemeSetting(config.get<string>('theme', 'auto'));
+			const workspaceRoot = vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath;
+			const theme = resolveEffectiveTheme(themeSetting, source, sourcePath, workspaceRoot, true);
+			const created = createFreePointDragSession(source, message.targetId, {
+				theme,
+				extraArgs: effectiveExtraArgs,
+				glyphProvider: texGlyphCache,
+			});
+			if (!created.ok) {
+				activeFreePointDrags.delete(sourcePath);
+				previewManager.notifyEditStatus(
+					sourcePath,
+					vscode.l10n.t('This point is read-only and cannot be dragged from the preview.'),
+					true
+				);
+				return;
+			}
+			activeFreePointDrags.set(sourcePath, { session: created.session, documentVersion: doc.version });
+			return;
+		}
+
+		const active = activeFreePointDrags.get(sourcePath);
+		if (!active || active.session.targetId !== message.targetId) {
+			return;
+		}
+
+		if (active.documentVersion !== doc.version || (message.documentVersion !== undefined && doc.version !== message.documentVersion)) {
+			activeFreePointDrags.delete(sourcePath);
+			clearTimer();
+			refreshInstantPreview(doc);
+			previewManager.notifyEditStatus(
+				sourcePath,
+				vscode.l10n.t('Point edit skipped because the source changed. Preview refreshed.'),
+				true
+			);
+			return;
+		}
+
+		if (message.action === 'move') {
+			if (message.worldX === undefined || message.worldY === undefined) {
+				return;
+			}
+			const frame = active.session.previewAt(message.worldX, message.worldY, { fineStep: message.fineStep });
+			if (!frame.ok) {
+				previewManager.postDragPreview(sourcePath, {
+					status: 'degenerate',
+					targetId: message.targetId,
+					pointName: active.session.pointName,
+					displayText: frame.displayText,
+					svg: frame.lastValidSvg,
+					message: frame.message,
+					line: frame.line,
+					checks: frame.checks.map(({ check, message: checkMsg }) => ({ name: check, message: checkMsg, passed: false })),
+				});
+				return;
+			}
+			const firstSwitch = frame.branchSwitches[0];
+			previewManager.postDragPreview(sourcePath, {
+				status: frame.status,
+				targetId: message.targetId,
+				pointName: active.session.pointName,
+				displayText: frame.displayText,
+				svg: frame.svg,
+				checks: frame.checks.map(({ check, message: checkMsg }) => ({ name: check, message: checkMsg, passed: false })),
+				branchSwitch: firstSwitch ? { op: firstSwitch.op, line: firstSwitch.sourceLine } : undefined,
+			});
+			return;
+		}
+
+		// message.action === 'commit'
+		activeFreePointDrags.delete(sourcePath);
+		if (message.worldX === undefined || message.worldY === undefined) {
+			clearTimer();
+			refreshInstantPreview(doc);
+			return;
+		}
+		const commitRes = active.session.buildCommitIntent(message.worldX, message.worldY, { fineStep: message.fineStep });
+		if (!commitRes.ok) {
+			clearTimer();
+			refreshInstantPreview(doc);
+			previewManager.notifyEditStatus(
+				sourcePath,
+				vscode.l10n.t('Point drag reverted because the target position causes a degenerate construction.'),
+				true
+			);
+			return;
+		}
+		const outcome = await applyFreePointEdit(doc, {
+			targetId: message.targetId,
+			value: commitRes.value,
+			documentVersion: message.documentVersion,
+			sourceLine: message.sourceLine,
+		}, rawExtraArgs);
+		clearTimer();
+		refreshInstantPreview(doc);
+		if (!outcome.applied && outcome.message) {
+			previewManager.notifyEditStatus(sourcePath, outcome.message, true);
 		}
 	});
 	context.subscriptions.push(previewManager);
@@ -401,6 +548,7 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.workspace.onDidChangeTextDocument(event => {
 			scheduleSourceLint(event.document);
 			if (event.contentChanges.length > 0 && isTsqxFile(event.document)) {
+				activeFreePointDrags.delete(event.document.uri.fsPath);
 				previewManager.invalidateExact(event.document.uri.fsPath);
 				scheduleInstantPreview(event.document);
 			}

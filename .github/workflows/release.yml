@@ -31,7 +31,7 @@ jobs:
     env:
       RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
       # This release ships only the VSIX. Keep normal tag behavior for future releases.
-      VSIX_ONLY: ${{ contains(fromJSON('["v0.7.0","v0.8.0","v0.9.0","v0.10.0"]'), github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name) && !inputs.publishNpm }}
+      VSIX_ONLY: ${{ contains(fromJSON('["v0.7.0","v0.8.0","v0.9.0","v0.10.0","v0.10.1"]'), github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name) && !inputs.publishNpm }}
 
     steps:
       - name: Checkout

@@ -2,6 +2,14 @@ import * as vscode from 'vscode';
 
 type CommandView = 'tsqx-commands' | 'tsqx-preview-export' | 'tsqx-tools';
 
+export function canvasChoices() {
+	return [
+		{ label: vscode.l10n.t('Black'), value: 'black' },
+		{ label: vscode.l10n.t('White'), value: 'white' },
+		{ label: vscode.l10n.t('Transparent (VS Code theme)'), value: 'transparent' },
+	];
+}
+
 const commandRows = {
 	'tsqx-commands': [
 		['New Figure from Template', 'tsqx.newFigure', 'new-file'],
@@ -18,6 +26,7 @@ const commandRows = {
 	],
 	'tsqx-tools': [
 		['Select Diagram Theme', 'tsqx.selectTheme', 'symbol-color'],
+		['Canvas Background', 'tsqx.canvasBackground', 'color-mode'],
 		['Toggle Auto-Compile', 'tsqx.toggleAutoCompile', 'eye'],
 		['Clean Generated Artifacts', 'tsqx.cleanArtifacts', 'trash'],
 		['Show Compiler Output', 'tsqx.showOutput', 'output'],
@@ -61,6 +70,9 @@ export class TsqxSidebarProvider implements vscode.TreeDataProvider<vscode.TreeI
 				const autoCompile = vscode.workspace.getConfiguration('tsqx', uri).get('autoCompileOnSave', true);
 				item.description = autoCompile ? vscode.l10n.t('ON') : vscode.l10n.t('OFF');
 				item.iconPath = new vscode.ThemeIcon(autoCompile ? 'eye' : 'eye-closed');
+			} else if (command === 'tsqx.canvasBackground') {
+				const value = vscode.workspace.getConfiguration('tsqx').get<string>('canvasBackground', 'white');
+				item.description = canvasChoices().find(choice => choice.value === value)?.label;
 			} else if (command === 'tsqx.selectTheme') {
 				const uri = vscode.window.activeTextEditor?.document.uri;
 				const theme = vscode.workspace.getConfiguration('tsqx', uri).get<string>('theme', 'auto');

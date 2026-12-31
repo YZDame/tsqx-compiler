@@ -4,6 +4,11 @@ All notable changes to the TSQX Compiler extension will be documented in this fi
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-31
+
+- Remove the preview toolbar. Focus the canvas and press `M` to switch renderers or `C` to show check details below the figure.
+- Add white, black and editor-matched transparent preview backgrounds in Tools & Settings. Export colors stay unchanged.
+
 ## [0.10.0] - 2026-12-31
 
 ### Added

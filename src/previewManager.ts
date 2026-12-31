@@ -63,6 +63,12 @@ interface WebviewMessage {
 }
 
 export class PreviewManager implements vscode.Disposable {
+  updateCanvasBackground(): void {
+    for (const panel of this.panels.values()) {
+      void panel.webview.postMessage({ type: 'canvasBackground', value: canvasBackground() });
+    }
+  }
+
   private readonly panels = new Map<string, vscode.WebviewPanel>();
 
   private lineClickHandler?: (sourcePath: string, line: number) => void;
@@ -203,6 +209,11 @@ export class PreviewManager implements vscode.Disposable {
     const lang = getPreviewHtmlLang(vscode.env.language);
     const i18n = getPreviewStrings(vscode.env.language, key => vscode.l10n.t(key));
     panel.webview.html = previewHtml(panel.webview, initialSvgPath, lang, i18n);
+    panel.onDidChangeViewState(({ webviewPanel }) => {
+      if (webviewPanel.visible) {
+        void webviewPanel.webview.postMessage({ type: 'canvasBackground', value: canvasBackground() });
+      }
+    });
     panel.onDidDispose(() => {
       this.panels.delete(sourcePath);
       this.closeHandler?.(sourcePath);
@@ -323,6 +334,11 @@ export class PreviewManager implements vscode.Disposable {
   }
 }
 
+function canvasBackground(): string {
+  const value = vscode.workspace.getConfiguration('tsqx').get<string>('canvasBackground');
+  return value === 'black' || value === 'transparent' ? value : 'white';
+}
+
 function previewHtml(
   webview: vscode.Webview,
   svgPath: string | undefined,
@@ -339,15 +355,15 @@ function previewHtml(
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <style nonce="${nonce}">
     html, body { height: 100%; margin: 0; color: var(--vscode-foreground); background: var(--vscode-editor-background); }
-    body { display: grid; grid-template-rows: auto auto 1fr auto; font-family: var(--vscode-font-family); }
-    #toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--vscode-panel-border); }
+    body { display: grid; grid-template-rows: minmax(0,1fr) auto auto auto; font-family: var(--vscode-font-family); }
     .badge { font-size: 11px; padding: 2px 7px; border-radius: 10px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
     .badge.ok { background: #1b6e35; color: #ffffff; }
     .badge.warn { background: #b45309; color: #ffffff; }
     .badge.fail { background: #b91c1c; color: #ffffff; }
-    .badge.clickable { cursor: pointer; user-select: none; }
-    #checksBadge:empty, #dragBadge:empty { display: none; }
-    #status { margin-left: auto; opacity: .8; }
+    #dragBadge { grid-row: 3; justify-self: center; margin: 4px; }
+    #dragBadge:empty { display: none; }
+    #checksBanner { grid-row: 2; max-height: 28vh; overflow: auto; }
+    #inspector { grid-row: 4; }
     #checksBanner { display: none; flex-direction: column; gap: 4px; padding: 6px 10px; font-size: 12px; border-bottom: 1px solid var(--vscode-panel-border); background: rgba(185, 28, 28, 0.14); color: var(--vscode-errorForeground); text-align: left; }
     #checksBanner.warn { background: rgba(180, 83, 9, 0.14); color: var(--vscode-editorWarning-foreground, #b45309); }
     #checksBanner.ok { background: rgba(27, 110, 53, 0.12); color: var(--vscode-foreground); }
@@ -358,9 +374,17 @@ function previewHtml(
     .check-detail { font-family: var(--vscode-editor-font-family, monospace); opacity: .85; }
     .check-hint { opacity: .85; }
     .check-note { font-size: 10px; opacity: .75; margin-top: 2px; border-top: 1px dashed var(--vscode-panel-border); padding-top: 3px; }
-    #viewport { grid-row: 3; overflow: auto; padding: 24px; text-align: center; }
-    #figure { display: ${svgUri ? 'inline-block' : 'none'}; width: 100%; max-width: none; height: auto; background: white; box-shadow: 0 2px 12px rgba(0,0,0,.22); }
-    #instantHost { display: none; margin: 0 auto; background: white; box-shadow: 0 2px 12px rgba(0,0,0,.22); }
+    #viewport { grid-row: 1; isolation: isolate; background: var(--paper); overflow: auto; padding: 24px; text-align: center; }
+    #figure { display: ${svgUri ? 'inline-block' : 'none'}; width: 100%; max-width: none; height: auto; background: transparent; }
+    #instantHost { display: none; margin: 0 auto; background: transparent; }
+    body[data-paper="white"] { --paper: #fff; }
+    body[data-paper="black"] { --paper: #000; }
+    body[data-paper="transparent"] { --paper: var(--vscode-editor-background); }
+    /* Neutralize opaque SVG paper without changing source or exported files. */
+    body[data-paper="transparent"] #figure, body[data-paper="transparent"] #instantHost { mix-blend-mode: multiply; }
+    body.dim #figure, body.dim #instantHost { filter: invert(1) hue-rotate(180deg); }
+    body.dim[data-paper="transparent"] #figure, body.dim[data-paper="transparent"] #instantHost { mix-blend-mode: screen; }
+    #error { background: var(--vscode-editor-background); }
     #instantHost [data-tsqx-line] { cursor: pointer; }
     #instantHost [data-tsqx-kind="label"][data-tsqx-editable="true"] { cursor: grab; touch-action: none; user-select: none; }
     #instantHost [data-tsqx-kind="label"][data-tsqx-editable="true"].dragging { cursor: grabbing; }
@@ -390,15 +414,10 @@ function previewHtml(
     #error { display: none; color: var(--vscode-errorForeground); padding: 8px; }
   </style>
 </head>
-<body>
-  <div id="toolbar">
-    <span id="modeBadge" class="badge" tabindex="0">${escapeHtml(i18n.preview)}</span>
-    <span id="checksBadge" class="badge clickable" role="button" tabindex="0" title="${escapeHtml(i18n.checksToggleHint)}"></span>
-    <span id="dragBadge" class="badge"></span>
-    <span id="status">100%</span>
-  </div>
+<body data-paper="${canvasBackground()}">
+  <span id="dragBadge" class="badge" role="status"></span>
   <div id="checksBanner" role="region" aria-live="polite"></div>
-  <div id="viewport" tabindex="0" aria-label="${escapeHtml(i18n.viewportAriaLabel)}">
+  <div id="viewport" tabindex="0" aria-keyshortcuts="M C" aria-label="${escapeHtml(i18n.viewportAriaLabel)}">
     <div id="error"></div>
     <div id="instantHost"></div>
     <img id="figure" src="${svgUri}" alt="${escapeHtml(i18n.figureAlt)}">
@@ -406,6 +425,16 @@ function previewHtml(
   <div id="inspector" role="region" aria-live="polite"></div>
   <script nonce="${nonce}">
     const i18n = ${serializeJsonForScript(i18n)};
+    function syncPaper() {
+      const paper = document.body.dataset.paper;
+      const [r,g,b] = getComputedStyle(document.body).backgroundColor.match(/[0-9.]+/g).map(Number);
+      const dark = (r * 0.213 + g * 0.715 + b * 0.072) < 128;
+      document.body.classList.toggle('dim', paper === 'black' || (paper === 'transparent' && dark));
+    }
+    syncPaper();
+    const themeObserver = new MutationObserver(syncPaper);
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+    themeObserver.observe(document.body, { attributes: true, attributeFilter: ['style', 'class'] });
     const SVG_NS = 'http://www.w3.org/2000/svg';
     const COMPASS_RE = /^(?:[NS][EW]?|[EW])$/;
     const COMPASS_BY_ANGLE = { 0: 'E', 45: 'NE', 90: 'N', 135: 'NW', 180: 'W', 225: 'SW', 270: 'S', 315: 'SE' };
@@ -489,7 +518,6 @@ function previewHtml(
     let isShowingExact = false;
     let hasInstantSvg = false;
     let currentDocVersion = undefined;
-    let lastInstantMeta = null;
     let selectedKind = null;
     let selectedTargetId = null;
     let selectedEditable = false;
@@ -500,13 +528,10 @@ function previewHtml(
     let editStatusTimer = null;
 
     const instantHost = document.getElementById('instantHost');
-    const modeBadge = document.getElementById('modeBadge');
-    const checksBadge = document.getElementById('checksBadge');
     const dragBadge = document.getElementById('dragBadge');
     const checksBanner = document.getElementById('checksBanner');
     const inspectorEl = document.getElementById('inspector');
     const error = document.getElementById('error');
-    const status = document.getElementById('status');
     const saved = vscode.getState() || {};
     let zoom = saved.zoom || 1;
     let pendingScroll = { left: saved.left || 0, top: saved.top || 0 };
@@ -855,7 +880,6 @@ function previewHtml(
       const w = (zoom * 100) + '%';
       image.style.width = w;
       instantHost.style.width = w;
-      status.textContent = Math.round(zoom * 100) + '%';
       persist();
     }
     function setZoom(next, x, y) {
@@ -871,28 +895,14 @@ function previewHtml(
         );
       }
     }
-    function updateModeBadgeHint() {
-      if (isShowingExact) {
-        modeBadge.className = hasInstantSvg ? 'badge ok clickable' : 'badge ok';
-        modeBadge.title = hasInstantSvg ? i18n.switchToInteractiveHint : i18n.readOnlyAsymptoteHint;
-      } else if (hasInstantSvg) {
-        const canSwitchToCompiled = image.naturalWidth > 0;
-        modeBadge.className = canSwitchToCompiled ? 'badge clickable' : 'badge';
-        modeBadge.title = canSwitchToCompiled ? i18n.switchToCompiledHint : i18n.interactiveHint;
-      } else {
-        modeBadge.className = 'badge';
-        modeBadge.title = '';
-      }
-    }
     function showExact() {
       cancelActiveDrag();
       hideInspector();
+      setEditBadge('', false, 0);
       error.style.display = 'none';
       instantHost.style.display = 'none';
       image.style.display = 'inline-block';
       isShowingExact = true;
-      modeBadge.textContent = i18n.compiledSvg;
-      updateModeBadgeHint();
       applyZoom();
       requestAnimationFrame(() => {
         viewport.scrollLeft = pendingScroll.left;
@@ -900,13 +910,12 @@ function previewHtml(
       });
     }
     function showInstantView() {
-      if (!hasInstantSvg || !lastInstantMeta) { return; }
+      if (!hasInstantSvg) { return; }
       error.style.display = 'none';
       image.style.display = 'none';
       instantHost.style.display = 'inline-block';
+      setEditBadge('', false, 0);
       isShowingExact = false;
-      modeBadge.textContent = formatTemplate(i18n.instantSvgTemplate, lastInstantMeta.ms, lastInstantMeta.theme);
-      updateModeBadgeHint();
       applySelectionHighlight();
       applyZoom();
       requestAnimationFrame(() => {
@@ -923,14 +932,6 @@ function previewHtml(
         showExact();
       }
     }
-    modeBadge.addEventListener('click', togglePreviewMode);
-    modeBadge.addEventListener('keydown', event => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        togglePreviewMode();
-      }
-    });
-
     viewport.addEventListener('wheel', event => {
       // Chromium reports trackpad pinch as Ctrl+wheel. Leave ordinary scrolling native.
       if (!(event.ctrlKey || event.metaKey) || !event.deltaY) { return; }
@@ -943,6 +944,8 @@ function previewHtml(
       if (event.ctrlKey || event.metaKey || event.altKey) { return; }
       const tag = event.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') { return; }
+      if (!dragState && event.key.toLowerCase() === 'm') { togglePreviewMode(); return; }
+      if (!dragState && event.key.toLowerCase() === 'c') { toggleChecksBanner(); return; }
       if (event.key === 'Escape') {
         if (!cancelActiveDrag()) {
           clearSelection();
@@ -1339,21 +1342,12 @@ function previewHtml(
       checksExpanded = !currentlyOpen;
       renderChecks(lastChecks, lastDegeneracies);
     }
-    checksBadge.addEventListener('click', toggleChecksBanner);
-    checksBadge.addEventListener('keydown', e => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        toggleChecksBanner();
-      }
-    });
     function renderChecks(checks, degeneracies) {
       const checkList = Array.isArray(checks) ? checks : [];
       const degList = Array.isArray(degeneracies) ? degeneracies : [];
       lastChecks = checkList;
       lastDegeneracies = degList;
       if (checkList.length === 0 && degList.length === 0) {
-        checksBadge.style.display = 'none';
-        checksBadge.textContent = '';
         checksBanner.style.display = 'none';
         checksBanner.replaceChildren();
         return;
@@ -1363,24 +1357,6 @@ function previewHtml(
       const warnDegs = degList.filter(d => d.severity !== 'error');
       const failCount = failedChecks.length + hardDegs.length;
       const warnCount = warnDegs.length;
-
-      checksBadge.style.display = 'inline-block';
-      if (failCount > 0 && warnCount > 0) {
-        checksBadge.textContent = formatTemplate(i18n.checksAndWarningsTemplate, failCount, warnCount);
-        checksBadge.className = 'badge clickable fail';
-      } else if (failedChecks.length > 0 && hardDegs.length === 0) {
-        checksBadge.textContent = formatTemplate(i18n.checksFailedTemplate, failedChecks.length, checkList.length);
-        checksBadge.className = 'badge clickable fail';
-      } else if (failCount > 0) {
-        checksBadge.textContent = formatTemplate(i18n.checksFailedTemplate, failCount, Math.max(checkList.length, failCount));
-        checksBadge.className = 'badge clickable fail';
-      } else if (warnCount > 0) {
-        checksBadge.textContent = formatTemplate(i18n.geometryWarningsTemplate, warnCount);
-        checksBadge.className = 'badge clickable warn';
-      } else {
-        checksBadge.textContent = formatTemplate(i18n.checksPassedTemplate, checkList.length);
-        checksBadge.className = 'badge clickable ok';
-      }
 
       const shouldShow = checksExpanded !== null ? checksExpanded : (failCount > 0 || warnCount > 0);
       if (!shouldShow) {
@@ -1452,7 +1428,10 @@ function previewHtml(
     }
 
     window.addEventListener('message', event => {
-      if (event.data.type === 'update') {
+      if (event.data.type === 'canvasBackground') {
+        document.body.dataset.paper = event.data.value;
+        syncPaper();
+      } else if (event.data.type === 'update') {
         pendingScroll = { left: viewport.scrollLeft, top: viewport.scrollTop };
         const request = ++exactRequest;
         const nextImage = new Image();
@@ -1469,8 +1448,6 @@ function previewHtml(
         exactRequest += 1;
         if (isShowingExact) {
           isShowingExact = false;
-          modeBadge.textContent = i18n.previousCompiledPreview;
-          updateModeBadgeHint();
         }
       } else if (event.data.type === 'editStatus') {
         setEditBadge(event.data.message, Boolean(event.data.isError), 3500);
@@ -1536,18 +1513,14 @@ function previewHtml(
             instantHost.classList.remove('degenerate');
             instantHost.replaceChildren(document.importNode(svgEl, true));
             hasInstantSvg = true;
-            const ms = typeof event.data.elapsedMs === 'number' ? event.data.elapsedMs.toFixed(1) : '0';
-            lastInstantMeta = { ms, theme: event.data.theme };
             showInstantView();
           }
         } else {
           cancelActiveDrag();
           hasInstantSvg = false;
-          lastInstantMeta = null;
           instantHost.style.display = 'none';
           isShowingExact = false;
-          modeBadge.textContent = image.naturalWidth ? i18n.previousCompiledPreview : i18n.waitingForCompilation;
-          updateModeBadgeHint();
+          setEditBadge(image.naturalWidth ? i18n.previousCompiledPreview : i18n.waitingForCompilation, false, 0);
           if (image.naturalWidth) { image.style.display = 'inline-block'; }
         }
       } else if (event.data.type === 'error') {

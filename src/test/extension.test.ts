@@ -21,6 +21,7 @@ suite('Extension Test Suite', () => {
 		const commands = await vscode.commands.getCommands(true);
 		assert.ok(commands.includes('tsqx.compile'));
 		assert.ok(commands.includes('tsqx.preview'));
+		assert.ok(commands.includes('tsqx.canvasBackground'));
 		assert.ok(commands.includes('tsqx.openPdf'));
 		assert.ok(commands.includes('tsqx.exportSvg'));
 		assert.ok(commands.includes('tsqx.exportPng'));
@@ -39,6 +40,7 @@ suite('Extension Test Suite', () => {
 		const config = vscode.workspace.getConfiguration('tsqx');
 
 		assert.strictEqual(config.get('autoCompileOnSave'), true);
+		assert.strictEqual(config.get('canvasBackground'), 'white');
 		assert.strictEqual(config.get('autoCompileDelay'), 0);
 		assert.strictEqual(config.get('compilationTimeout'), 30);
 		assert.strictEqual(config.get('transpilerBackend'), 'typescript');
@@ -62,6 +64,7 @@ suite('Extension Test Suite', () => {
 			['tsqx-commands', 'tsqx.compile'],
 			['tsqx-preview-export', 'tsqx.preview'],
 			['tsqx-tools', 'tsqx.showOutput'],
+			['tsqx-tools', 'tsqx.canvasBackground'],
 		] as const) {
 			const provider = new TsqxSidebarProvider(view);
 			try {
@@ -375,7 +378,10 @@ fs.writeFileSync(${JSON.stringify(converted)}, '');
 			assert.ok(panel);
 			assert.doesNotMatch(panel.webview.html, /<button|zoomIn|zoomOut|getElementById\('(?:actual|fit)'\)/);
 			assert.match(panel.webview.html, /id="viewport" tabindex="0"/);
-			assert.match(panel.webview.html, /id="modeBadge"/);
+			assert.doesNotMatch(panel.webview.html, /id="(?:toolbar|modeBadge|checksBadge)"/);
+			assert.match(panel.webview.html, /data-paper="white"/);
+			assert.match(panel.webview.html, /aria-keyshortcuts="M C"/);
+			assert.match(panel.webview.html, /event.data.type === 'canvasBackground'/);
 			assert.match(panel.webview.html, /id="dragBadge"/);
 			assert.match(panel.webview.html, /setLabelDirection/);
 		} finally {
@@ -705,7 +711,8 @@ fs.writeFileSync(${JSON.stringify(converted)}, '');
 			assert.ok(panel);
 			assert.doesNotMatch(panel.webview.html, /<button|zoomIn|zoomOut|getElementById\('(?:actual|fit)'\)/);
 			assert.match(panel.webview.html, /id="viewport" tabindex="0"/);
-			assert.match(panel.webview.html, /id="checksBadge" class="badge clickable" role="button" tabindex="0"/);
+			assert.match(panel.webview.html, /id="checksBanner" role="region"/);
+			assert.match(panel.webview.html, /toggleChecksBanner\(\)/);
 			assert.match(panel.webview.html, /numericalCheckDisclaimer/);
 		} finally {
 			manager.dispose();

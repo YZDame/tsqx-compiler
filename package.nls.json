@@ -1,4 +1,6 @@
 {
+  "command.canvasBackground.title": "Canvas Background",
+  "config.canvasBackground.description": "Preview canvas background. Transparent follows the editor background. Exports are unchanged.",
   "displayName": "TSQX Compiler",
   "description": "Compile TSQX geometry files to Asymptote and PDF with live preview",
   "views.commands.name": "Build",

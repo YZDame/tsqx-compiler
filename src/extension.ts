@@ -28,9 +28,15 @@ import { registerLanguageFeatures } from './languageFeatures';
 import { openFigureTemplate } from './templates';
 import { convertPdf, ExportFormat } from './pdfConverter';
 import { PreviewManager } from './previewManager';
-import { createFreePointDragSession, type FreePointDragSession } from './core';
+import {
+	createFreePointDragSession,
+	getSemanticStyleCatalog,
+	inspectTsqxObject,
+	type FreePointDragSession,
+} from './core';
 import { applyLabelDirectionEdit } from './labelSync';
 import { applyFreePointEdit } from './pointSync';
+import { applyDrawStyleEdit } from './styleSync';
 import { ArtifactCache, computeArtifactCacheKey } from './artifactCache';
 import { BatchCompileJob, compileBatchWithAsyPool, WarmAsyWorker } from './asyWorkerPool';
 import { evaluateTsqxNative, renderNativeSvg } from './nativeEngine';
@@ -57,6 +63,7 @@ const compileDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const lintDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const instantPreviewDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const activeFreePointDrags = new Map<string, { session: FreePointDragSession; documentVersion: number }>();
+const selectedInspectorTargets = new Map<string, string>();
 type PreviewCompilationResult = CompilationResult & { isPreviewCurrent: () => boolean };
 const compileCoordinator = new CompileCoordinator<PreviewCompilationResult | undefined>();
 const activeCompiles = new Set<string>();
@@ -167,6 +174,50 @@ export function activate(context: vscode.ExtensionContext) {
 	});
 	previewManager.onDidClose((sourcePath) => {
 		activeFreePointDrags.delete(sourcePath);
+		selectedInspectorTargets.delete(sourcePath);
+	});
+	previewManager.onDidSelectObject(async (sourcePath, message) => {
+		if (!message.targetId) {
+			selectedInspectorTargets.delete(sourcePath);
+			previewManager.postInspector(sourcePath, { object: null, catalog: [] });
+			return;
+		}
+		selectedInspectorTargets.set(sourcePath, message.targetId);
+		const doc = findOpenSource(sourcePath) ?? await vscode.workspace.openTextDocument(vscode.Uri.file(sourcePath));
+		refreshInspectorForDocument(doc);
+	});
+	previewManager.onDidEditDrawStyle(async (sourcePath, request) => {
+		const uri = vscode.Uri.file(sourcePath);
+		const doc = findOpenSource(sourcePath) ?? await vscode.workspace.openTextDocument(uri);
+		let rawExtraArgs: string[];
+		try {
+			rawExtraArgs = normalizeExtraArgs(getConfig(uri).get<unknown>('extraTsqxArgs', ['-p']));
+		} catch {
+			rawExtraArgs = [];
+		}
+		const clearTimer = () => {
+			const pending = instantPreviewDebounceTimers.get(sourcePath);
+			if (pending) {
+				clearTimeout(pending);
+			}
+		};
+		const outcome = await applyDrawStyleEdit(doc, request, rawExtraArgs);
+		if (!outcome.applied) {
+			if (outcome.reason === 'stale-version' || outcome.reason === 'precondition-failed') {
+				clearTimer();
+				refreshInstantPreview(doc);
+			}
+			if (outcome.message) {
+				previewManager.notifyEditStatus(sourcePath, outcome.message, true);
+			}
+			return;
+		}
+		if (outcome.changed) {
+			clearTimer();
+			refreshInstantPreview(doc);
+		} else {
+			refreshInspectorForDocument(doc);
+		}
 	});
 	previewManager.onDidDragFreePoint(async (sourcePath, message) => {
 		const uri = vscode.Uri.file(sourcePath);
@@ -1761,6 +1812,44 @@ function scheduleInstantPreview(doc: vscode.TextDocument, delayMs = 16): void {
 	instantPreviewDebounceTimers.set(filePath, timer);
 }
 
+function refreshInspectorForDocument(doc: vscode.TextDocument): void {
+	const filePath = doc.uri.fsPath;
+	if (!previewManager.isOpen(filePath)) {
+		return;
+	}
+	const targetId = selectedInspectorTargets.get(filePath);
+	if (!targetId) {
+		return;
+	}
+	const fileUri = doc.uri;
+	const config = getConfig(fileUri);
+	const source = doc.getText();
+	const themeSetting = normalizeThemeSetting(config.get<string>('theme', 'auto'));
+	const workspaceRoot = vscode.workspace.getWorkspaceFolder(fileUri)?.uri.fsPath;
+	const theme = resolveEffectiveTheme(themeSetting, source, filePath, workspaceRoot, true);
+	let rawExtraArgs: string[];
+	try {
+		rawExtraArgs = normalizeExtraArgs(config.get<unknown>('extraTsqxArgs', ['-p']));
+	} catch {
+		rawExtraArgs = [];
+	}
+	const effectiveExtraArgs = buildEffectiveTsqxArgs(
+		rawExtraArgs,
+		normalizeScaleSetting(config.get<string>('scale', 'default'))
+	);
+	const inspected = inspectTsqxObject(source, targetId, {
+		theme,
+		extraArgs: effectiveExtraArgs,
+	});
+	if (!inspected) {
+		selectedInspectorTargets.delete(filePath);
+	}
+	previewManager.postInspector(filePath, {
+		object: inspected ?? null,
+		catalog: getSemanticStyleCatalog(theme),
+	});
+}
+
 function refreshInstantPreview(doc: vscode.TextDocument): void {
 	const filePath = doc.uri.fsPath;
 	instantPreviewDebounceTimers.delete(filePath);
@@ -1771,6 +1860,7 @@ function refreshInstantPreview(doc: vscode.TextDocument): void {
 	const preview = computeInstantPreview(filePath, currentDoc.getText(), isOpen);
 	if (isOpen) {
 		previewManager.refreshInstant(filePath, preview, currentDoc.version);
+		refreshInspectorForDocument(currentDoc);
 	}
 }
 
@@ -1787,6 +1877,8 @@ export function deactivate() {
 		clearTimeout(timer);
 	}
 	instantPreviewDebounceTimers.clear();
+	activeFreePointDrags.clear();
+	selectedInspectorTargets.clear();
 	if (statusResetTimer) {
 		clearTimeout(statusResetTimer);
 	}

@@ -169,4 +169,43 @@ test('browser ESM core produces identical scene, SVG, diagnostics, dependencies,
     browserCore.detectIntersectionBranchSwitches(prevHits, swappedHits),
     nodeCore.detectIntersectionBranchSwitches(prevHits, swappedHits)
   );
+
+  // LEY-15 inspector & semantic style parity
+  const styleDoc = '# keep\n~triangle A B C\nA--B--C--cycle / fill1 / given\ncircumcircle A B C / circ\nP = (0, 0)\nQ = (1, 1)\nP--Q / blue\n!draw((0, 0)--(1, 0), red);\n';
+  assert.deepEqual(
+    browserCore.getSemanticStyleCatalog('okabe-ito'),
+    nodeCore.getSemanticStyleCatalog('okabe-ito')
+  );
+  assert.deepEqual(
+    browserCore.getSemanticStyleCatalog('evan'),
+    nodeCore.getSemanticStyleCatalog('evan')
+  );
+  assert.deepEqual(
+    browserCore.inspectTsqxObject(styleDoc, 'draw:L3', { theme: 'okabe-ito' }),
+    nodeCore.inspectTsqxObject(styleDoc, 'draw:L3', { theme: 'okabe-ito' })
+  );
+  assert.deepEqual(
+    browserCore.inspectTsqxObject(styleDoc, 'raw:L8', { theme: 'okabe-ito' }),
+    nodeCore.inspectTsqxObject(styleDoc, 'raw:L8', { theme: 'okabe-ito' })
+  );
+  assert.deepEqual(
+    browserCore.computeDrawStyleEdit(styleDoc, 'draw:L7', { outlineRole: 'key' }),
+    nodeCore.computeDrawStyleEdit(styleDoc, 'draw:L7', { outlineRole: 'key' })
+  );
+  const styleAnalyzedNode = nodeCore.analyzeTsqx(styleDoc, { theme: 'okabe-ito' });
+  const styleAnalyzedBrowser = browserCore.analyzeTsqx(styleDoc, { theme: 'okabe-ito' });
+  assert.deepEqual(
+    styleAnalyzedBrowser.scene?.shapes.map(s => ({
+      targetId: s.targetId,
+      editable: s.editable,
+      readOnlyReason: s.readOnlyReason,
+      shapeKind: s.shapeKind,
+    })),
+    styleAnalyzedNode.scene?.shapes.map(s => ({
+      targetId: s.targetId,
+      editable: s.editable,
+      readOnlyReason: s.readOnlyReason,
+      shapeKind: s.shapeKind,
+    }))
+  );
 });

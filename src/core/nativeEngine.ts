@@ -93,6 +93,10 @@ export interface NativeShape {
   readonly sourceLine: number;
   readonly sourceSpan?: SourceSpan;
   readonly semanticRole?: string;
+  readonly targetId?: string;
+  readonly editable?: boolean;
+  readonly readOnlyReason?: 'raw-asymptote' | 'unsupported-syntax';
+  readonly shapeKind?: 'segment' | 'polygon' | 'circle' | 'arc' | 'mark' | 'path';
 }
 
 export interface NativeDot {
@@ -1514,16 +1518,34 @@ function executeStatement(line: string, sourceLine: number, ctx: EvalContext): v
       opacity: pen?.opacity,
     };
     const drawStmt = ctx.drawByLine.get(sourceLine);
+    const rawStmt = drawStmt ? undefined : ctx.rawByLine.get(sourceLine);
+    const exprHint = drawStmt?.expressionText ?? rawStmt?.rawCode ?? '';
+    const isMark = /\b(?:rightanglemark|anglemark|pathtick)\b/.test(exprHint);
     for (const primitive of pathVal.primitives) {
       const idx = ctx.shapeLineCounts.get(sourceLine) ?? 0;
       ctx.shapeLineCounts.set(sourceLine, idx + 1);
+      const shapeKind: NativeShape['shapeKind'] = isMark
+        ? 'mark'
+        : primitive.kind === 'circle'
+          ? 'circle'
+          : primitive.kind === 'arc'
+            ? 'arc'
+            : primitive.closed
+              ? 'polygon'
+              : primitive.points.length === 2
+                ? 'segment'
+                : 'path';
       ctx.shapes.push({
         id: `shape:L${sourceLine}:${idx}`,
         primitive,
         stroke,
         sourceLine,
-        sourceSpan: drawStmt?.codeSpan,
+        sourceSpan: drawStmt?.codeSpan ?? rawStmt?.codeSpan,
         semanticRole: drawStmt?.semanticRole,
+        targetId: drawStmt?.id ?? rawStmt?.id,
+        editable: Boolean(drawStmt),
+        readOnlyReason: drawStmt ? undefined : (rawStmt ? 'raw-asymptote' : 'unsupported-syntax'),
+        shapeKind,
       });
     }
     return;
@@ -1546,17 +1568,35 @@ function executeStatement(line: string, sourceLine: number, ctx: EvalContext): v
       }
       : undefined;
     const drawStmt = ctx.drawByLine.get(sourceLine);
+    const rawStmt = drawStmt ? undefined : ctx.rawByLine.get(sourceLine);
+    const exprHint = drawStmt?.expressionText ?? rawStmt?.rawCode ?? '';
+    const isMark = /\b(?:rightanglemark|anglemark|pathtick)\b/.test(exprHint);
     for (const primitive of pathVal.primitives) {
       const idx = ctx.shapeLineCounts.get(sourceLine) ?? 0;
       ctx.shapeLineCounts.set(sourceLine, idx + 1);
+      const shapeKind: NativeShape['shapeKind'] = isMark
+        ? 'mark'
+        : primitive.kind === 'circle'
+          ? 'circle'
+          : primitive.kind === 'arc'
+            ? 'arc'
+            : primitive.closed
+              ? 'polygon'
+              : primitive.points.length === 2
+                ? 'segment'
+                : 'path';
       ctx.shapes.push({
         id: `shape:L${sourceLine}:${idx}`,
         primitive,
         fill,
         stroke,
         sourceLine,
-        sourceSpan: drawStmt?.codeSpan,
+        sourceSpan: drawStmt?.codeSpan ?? rawStmt?.codeSpan,
         semanticRole: drawStmt?.semanticRole,
+        targetId: drawStmt?.id ?? rawStmt?.id,
+        editable: Boolean(drawStmt),
+        readOnlyReason: drawStmt ? undefined : (rawStmt ? 'raw-asymptote' : 'unsupported-syntax'),
+        shapeKind,
       });
     }
     return;
@@ -1927,7 +1967,16 @@ export function renderNativeSvg(
   const missingLabels: string[] = [];
 
   for (const s of scene.shapes) {
-    const lineAttr = ` data-tsqx-line="${s.sourceLine}" data-tsqx-id="${escapeXml(s.id)}" data-tsqx-kind="shape"`;
+    const lineAttr = ' ' + [
+      `data-tsqx-line="${s.sourceLine}"`,
+      `data-tsqx-id="${escapeXml(s.id)}"`,
+      'data-tsqx-kind="shape"',
+      `data-tsqx-editable="${s.editable ? 'true' : 'false'}"`,
+      s.targetId ? `data-tsqx-target-id="${escapeXml(s.targetId)}"` : '',
+      s.readOnlyReason ? `data-tsqx-readonly-reason="${escapeXml(s.readOnlyReason)}"` : '',
+      s.semanticRole ? `data-tsqx-role="${escapeXml(s.semanticRole)}"` : '',
+      s.shapeKind ? `data-tsqx-shape-kind="${s.shapeKind}"` : '',
+    ].filter(Boolean).join(' ');
     const fillAttr = s.fill
       ? ` fill="${s.fill.color}"${s.fill.opacity < 1 ? ` fill-opacity="${s.fill.opacity}"` : ''}`
       : ' fill="none"';

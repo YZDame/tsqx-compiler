@@ -99,6 +99,20 @@ export function buildDependencyGraph(doc: ParsedTsqxDocument): DependencyGraph {
           span: stmt.directionSpan,
           currentText: doc.source.slice(stmt.directionSpan.startOffset, stmt.directionSpan.endOffset),
         });
+      } else if (stmt.label) {
+        editableSpans.push({
+          id: `${stmt.id}:label-dir-insert`,
+          objectId: stmt.id,
+          kind: 'label-direction-insert',
+          span: {
+            line: stmt.line,
+            start: stmt.nameSpan.end,
+            end: stmt.nameSpan.end,
+            startOffset: stmt.nameSpan.endOffset,
+            endOffset: stmt.nameSpan.endOffset,
+          },
+          currentText: '',
+        });
       }
       if (stmt.optionSpan) {
         editableSpans.push({

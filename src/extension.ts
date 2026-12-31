@@ -28,6 +28,7 @@ import { registerLanguageFeatures } from './languageFeatures';
 import { openFigureTemplate } from './templates';
 import { convertPdf, ExportFormat } from './pdfConverter';
 import { PreviewManager } from './previewManager';
+import { applyLabelDirectionEdit } from './labelSync';
 import { ArtifactCache, computeArtifactCacheKey } from './artifactCache';
 import { BatchCompileJob, compileBatchWithAsyPool, WarmAsyWorker } from './asyWorkerPool';
 import { evaluateTsqxNative, renderNativeSvg } from './nativeEngine';
@@ -130,6 +131,37 @@ export function activate(context: vscode.ExtensionContext) {
 			editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
 		}
 	});
+	previewManager.onDidEditLabel(async (sourcePath, request) => {
+		const uri = vscode.Uri.file(sourcePath);
+		const doc = findOpenSource(sourcePath) ?? await vscode.workspace.openTextDocument(uri);
+		let extraArgs: string[];
+		try {
+			extraArgs = normalizeExtraArgs(getConfig(uri).get<unknown>('extraTsqxArgs', ['-p']));
+		} catch {
+			extraArgs = [];
+		}
+		const outcome = await applyLabelDirectionEdit(doc, request, extraArgs);
+		if (!outcome.applied) {
+			if (outcome.reason === 'stale-version' || outcome.reason === 'precondition-failed') {
+				const pending = instantPreviewDebounceTimers.get(sourcePath);
+				if (pending) {
+					clearTimeout(pending);
+				}
+				refreshInstantPreview(doc);
+			}
+			if (outcome.message) {
+				previewManager.notifyEditStatus(sourcePath, outcome.message, true);
+			}
+			return;
+		}
+		if (outcome.changed) {
+			const pending = instantPreviewDebounceTimers.get(sourcePath);
+			if (pending) {
+				clearTimeout(pending);
+			}
+			refreshInstantPreview(doc);
+		}
+	});
 	context.subscriptions.push(previewManager);
 
 	artifactCache = new ArtifactCache(path.join(context.globalStorageUri.fsPath, 'artifact-cache'));
@@ -180,7 +212,7 @@ export function activate(context: vscode.ExtensionContext) {
 					const source = openDoc ? openDoc.getText() : await fs.promises.readFile(filePath, 'utf8');
 					const preview = computeInstantPreview(filePath, source);
 					if (preview.supported || openDoc?.isDirty) {
-						previewManager.showInstant(filePath, preview, path.dirname(getPreviewSvgPath(filePath)));
+						previewManager.showInstant(filePath, preview, path.dirname(getPreviewSvgPath(filePath)), openDoc?.version);
 						if (isPreviewCurrent()) {
 							if (await isPreviewOutputStale(filePath, pdfPath)) {
 								void compileFile(filePath, false, false).then((result) => {
@@ -1590,7 +1622,7 @@ function refreshInstantPreview(doc: vscode.TextDocument): void {
 	if (!isOpen && !getConfig(currentDoc.uri).get<boolean>('livePreviewOnType', true)) { return; }
 	const preview = computeInstantPreview(filePath, currentDoc.getText(), isOpen);
 	if (isOpen) {
-		previewManager.refreshInstant(filePath, preview);
+		previewManager.refreshInstant(filePath, preview, currentDoc.version);
 	}
 }
 

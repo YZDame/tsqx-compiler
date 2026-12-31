@@ -78,10 +78,32 @@ export type EditableSpanKind =
   | 'point-coords'
   | 'point-dir-angle'
   | 'label-direction'
+  | 'label-direction-insert'
   | 'label-option'
   | 'draw-fill'
   | 'draw-outline'
   | 'draw-style-insert';
+
+export type LabelEditReadOnlyReason =
+  | 'template-generated'
+  | 'raw-asymptote'
+  | 'no-label'
+  | 'unsupported-syntax';
+
+export interface LabelDragEncodeOptions {
+  readonly offsetPt?: number;
+  readonly angleStepDeg?: number;
+  readonly preferCompass?: boolean;
+  readonly radialThreshold?: number;
+  readonly maxRadiusFactor?: number;
+}
+
+export interface EncodedLabelDirection {
+  readonly token: string;
+  readonly angleDeg: number;
+  readonly radiusFactor: number;
+  readonly direction: { readonly x: number; readonly y: number };
+}
 
 export interface EditableSpan {
   readonly id: string;

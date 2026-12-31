@@ -4,6 +4,19 @@ All notable changes to the TSQX Compiler extension will be documented in this fi
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-31
+
+### Added
+- Extract a reusable TypeScript geometry and compilation core for Node.js and browser consumers, with source spans, dependency analysis, diagnostics and reversible source patches.
+- Add Simplified Chinese localization for VS Code commands, settings, views, notifications, and the preview interface.
+
+### Changed
+- Use the shared four-color TSQX Canvas brand icon in the extension and repository documentation.
+- Point handbook, syntax, theme and sample links to the independent TSQX Guide.
+
+### Fixed
+- Reject unsupported fractional path parameters in the fast native evaluator so Asymptote can render them correctly. Validate label directions against the TSQX grammar before editing source.
+
 ## [0.8.0] - 2026-12-30
 
 ### Changed

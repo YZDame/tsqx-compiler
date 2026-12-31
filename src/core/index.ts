@@ -1,3 +1,4 @@
+import { buildConstraintReport, type GeometryConstraintReport } from './constraints.js';
 import { buildDependencyGraph } from './dependency.js';
 import { createLintDiagnostics } from './diagnostics.js';
 import { evaluateTsqxNative, renderNativeSvg, type NativeEvaluateResult, type NativeScene } from './nativeEngine.js';
@@ -36,6 +37,7 @@ export interface CoreAnalyzeResult {
   readonly svg?: string;
   readonly missingLabels: readonly string[];
   readonly diagnostics: readonly CoreDiagnostic[];
+  readonly constraintReport: GeometryConstraintReport;
   readonly fallbackReason?: string;
   readonly elapsedMs: number;
   readonly nativeResult: NativeEvaluateResult;
@@ -84,6 +86,8 @@ export function analyzeTsqx(
     ...nativeResult.diagnostics,
   ];
 
+  const constraintReport = buildConstraintReport(nativeResult, document);
+
   const transpiled: TranspileResult | undefined = document.asy !== undefined && document.lineMap !== undefined
     ? {
       asy: document.asy,
@@ -103,10 +107,18 @@ export function analyzeTsqx(
     svg: rendered?.svg,
     missingLabels: rendered?.missingLabels ?? [],
     diagnostics,
+    constraintReport,
     fallbackReason: nativeResult.reason,
     elapsedMs: nowMs() - startedAt,
     nativeResult,
   };
+}
+
+export function evaluateGeometryConstraints(
+  source: string,
+  options: CoreAnalyzeOptions = {}
+): GeometryConstraintReport {
+  return analyzeTsqx(source, { ...options, renderSvg: false }).constraintReport;
 }
 
 export * from './types.js';
@@ -114,6 +126,7 @@ export * from './themes.js';
 export * from './v2Expression.js';
 export * from './transpiler.js';
 export * from './languageModel.js';
+export * from './constraints.js';
 export * from './diagnostics.js';
 export * from './dependency.js';
 export * from './patch.js';

@@ -1,3 +1,4 @@
+import type { DegeneracyFinding } from './constraints.js';
 import { DEFAULT_SEMANTIC_THEME, NAMED_COLORS, semanticPens, usesLdgeoFeatures, type TsqxThemePreset } from './themes.js';
 import { transpileTsqx } from './transpiler.js';
 
@@ -13,6 +14,12 @@ export interface LiveCheckResult {
   message: string;
   passed: boolean;
   detail?: string;
+  line?: number;
+  residual?: number;
+  tolerance?: number;
+  condition?: string;
+  verificationKind?: 'numerical';
+  remediationHint?: string;
 }
 
 export interface InstantPreviewResult {
@@ -20,6 +27,7 @@ export interface InstantPreviewResult {
   reason?: string;
   svg?: string;
   checks: LiveCheckResult[];
+  degeneracies?: readonly DegeneracyFinding[];
   points: Record<string, Pair>;
   theme: TsqxThemePreset;
   elapsedMs: number;

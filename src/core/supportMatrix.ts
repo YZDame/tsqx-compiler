@@ -70,11 +70,11 @@ export const CORE_SUPPORT_MATRIX: readonly SupportMatrixEntry[] = [
     notes: 'All 12 helpers evaluate natively in both Node and browser builds.',
   },
   {
-    feature: '`check_*` invariant assertions (`check_perp`, `check_parallel`, `check_collinear`, `check_on_circle`, `check_cyclic`, `check_equal_dist`)',
+    feature: '`check_*` invariant assertions & degeneracy detection (`check_perp`, `check_parallel`, `check_collinear`, `check_on_circle`, `check_cyclic`, `check_equal_dist`)',
     category: 'Diagnostics',
     nativeCore: 'supported',
     asymptoteBackend: 'supported',
-    notes: 'Numerical floating-point checks only (not formal theorem proofs). Reports exact line and `TSQX_EVAL_ASSERTION_FAILED`.',
+    notes: 'Shared `src/core/constraints.ts` reports residuals, tolerances, triggering conditions, remediation hints, near-degeneracy warnings (`TSQX_EVAL_NEAR_DEGENERATE`), and branch-switch warnings (`TSQX_EVAL_BRANCH_SWITCH`). Numerical floating-point checks only (not formal theorem proofs).',
   },
   {
     feature: 'Semantic themes & legacy theme pins (`okabe-ito`, `okabe-ito-v1`, `latte`, `tol-muted`, `matlab`, `colormath`, `classic`, `print`, `flexoki`, `slides`, `evan`, `none`)',

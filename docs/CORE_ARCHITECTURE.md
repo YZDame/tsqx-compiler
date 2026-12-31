@@ -22,15 +22,16 @@ All files in `src/core/` use ES-module-compatible `.js` relative import specifie
 | `src/core/v2Expression.ts` | V2 expression parser (`parseV2`, `parseV2Detailed`) returning exact token ranges, slash offsets, numeric literal spans, pen tokens, and referenced identifiers. |
 | `src/core/transpiler.ts` | CRLF-preserving `scanSourceLines`, structured `parseTsqxDocument`, `transpileTsqxWithSourceMap`, `transpileTsqx`, `shiftLineMapForInlinedLdgeo`, and CLI argument parser. |
 | `src/core/languageModel.ts` | Documented TSQX/`ldgeo.asy` builtins, semantic tokens, colors, definition parsing, and `lintTsqxSource` (with structured diagnostic codes). |
-| `src/core/diagnostics.ts` | Structured diagnostic creation and classification (`SYNTAX_ERROR`, `LINT_MISSING_PEN_SLASH`, `EVAL_DEGENERATE`, `EVAL_INTERSECTION_MISSING`, `EVAL_ASSERTION_FAILED`, `UNSUPPORTED_*`, `PATCH_*`). |
+| `src/core/diagnostics.ts` | Structured diagnostic creation and classification (`SYNTAX_ERROR`, `LINT_MISSING_PEN_SLASH`, `EVAL_DEGENERATE`, `EVAL_NEAR_DEGENERATE`, `EVAL_INTERSECTION_MISSING`, `EVAL_BRANCH_SWITCH`, `EVAL_ASSERTION_FAILED`, `UNSUPPORTED_*`, `PATCH_*`) with remediation hints and numerical metadata. |
+| `src/core/constraints.ts` | Pure numerical constraint & degeneracy model (`NUMERICAL_CHECK_DISCLAIMER`, `DEFAULT_GEOMETRY_TOLERANCES`, `ConstraintCheckReport`, `DegeneracyFinding`, `GeometryConstraintReport`, `describeCheckCondition`, `buildRemediationHint`, `detectCoincidentNamedPoints`, `buildConstraintReport`). |
 | `src/core/dependency.ts` | `buildDependencyGraph` and `getTransitiveDependents` resolving symbol dependencies, reverse dependents, and editability rules (`free-coords`, `free-dir`, `draw-style`, `constructed`, `template-generated`, `raw-asymptote`), plus `label-direction-insert` spans for default-labeled points. |
 | `src/core/patch.ts` | Reversible minimal text patches (`applyTextPatches`, `createEditPatch`) and drag encoders (`encodeLabelDirection`, `isCompassDirection`, `encodeFreePointValue`) for label direction, free `(x, y)` / `dir angle` points, and draw style tokens, preserving comments, whitespace, and line endings. |
-| `src/core/interactiveSession.ts` | Pure in-memory free-point drag session (`createFreePointDragSession`, `detectIntersectionBranchSwitches`) with locked viewport layout, dependent construction recalculation, explicit degeneracy reporting, and discrete 2-branch intersection swap detection. |
+| `src/core/interactiveSession.ts` | Pure in-memory free-point drag session (`createFreePointDragSession`, `detectIntersectionBranchSwitches`) with locked viewport layout, dependent construction recalculation, explicit degeneracy & near-degeneracy reporting, and discrete 2-branch intersection swap warnings. |
 | `src/core/inspector.ts` | Pure object inspection and semantic style editing (`PRIMARY_OUTLINE_ROLES`, `LEGACY_OUTLINE_ROLES`, `FILL_ROLES`, `getSemanticStyleCatalog`, `inspectTsqxObject`, `computeDrawStyleEdit`) separating preview RGB swatches from semantic TSQX style tokens. |
-| `src/core/nativeEngine.ts` | Pure 2D Euclidean evaluator (`evaluateTsqxNative`) tracking intersection candidates and degeneracy guards, SVG renderer (`renderNativeSvg`) accepting an injected `GlyphProvider` + optional `fixedLayout` and emitting label/dot/shape editability and root coordinate-transform metadata, and `Uint8Array` PDF 1.4 preview emitter (`renderNativePdfBytes`). |
+| `src/core/nativeEngine.ts` | Pure 2D Euclidean evaluator (`evaluateTsqxNative`) tracking intersection candidates, `ldgeo.asy`-aligned degeneracy guards, near-degeneracy warnings, and all 6 `check_*` reports; SVG renderer (`renderNativeSvg`) accepting an injected `GlyphProvider` + optional `fixedLayout` and emitting label/dot/shape editability and root coordinate-transform metadata; and `Uint8Array` PDF 1.4 preview emitter (`renderNativePdfBytes`). |
 | `src/core/livePreviewEngine.ts` | Instant live SVG renderer (`renderInstantPreview`) retained for compatibility. |
 | `src/core/supportMatrix.ts` | `CORE_SUPPORT_MATRIX` separating Native Core capabilities from the official Asymptote + LaTeX backend. |
-| `src/core/index.ts` / `src/core/browser.ts` | Public entrypoints exporting `analyzeTsqx` and all core modules. |
+| `src/core/index.ts` / `src/core/browser.ts` | Public entrypoints exporting `analyzeTsqx`, `evaluateGeometryConstraints`, and all core modules. |
 
 ### Host Adapters (Outside `src/core/`)
 
@@ -63,18 +64,24 @@ Downstream consumers (`LEY-13` label dragging, `LEY-14` free-point dragging, `LE
 - **Free-point drag & dependency recalculation (`NativeDot`, `interactiveSession.ts`, & SVG attributes)**:
   - `NativeDot` includes optional `targetId`, `editable`, `freePointKind` (`coords` | `dir`), `readOnlyReason` (`constructed` | `template-generated` | `raw-asymptote` | `unsupported-syntax`), and `dependentCount`.
   - `renderNativeSvg` emits root `<svg data-tsqx-min-x data-tsqx-max-y data-tsqx-scale data-tsqx-margin>`, wraps each dot in `<g data-tsqx-kind="dot" ...>` with a 12×12pt transparent hit `<rect>` and single `<circle cx="..." cy="..." .../>`, accepts `{ fixedLayout }` to keep the viewport stable during drags, and returns `layout`.
-  - `createFreePointDragSession` locks the initial layout, encodes drags via `encodeFreePointValue`, recomputes all downstream objects through `evaluateTsqxNative`, flags discrete 2-candidate intersection swaps via `detectIntersectionBranchSwitches`, preserves `lastValidSvg` while returning `status: 'degenerate'` on invalid geometry, and refuses degenerate commits.
+  - `createFreePointDragSession` locks the initial layout, encodes drags via `encodeFreePointValue`, recomputes all downstream objects through `evaluateTsqxNative`, flags discrete 2-candidate intersection swaps via `detectIntersectionBranchSwitches` (`TSQX_EVAL_BRANCH_SWITCH`), preserves `lastValidSvg` while returning `status: 'degenerate'` on invalid geometry, and refuses degenerate commits.
 - **Property inspector & semantic styles (`NativeShape`, `inspector.ts`, & SVG attributes)**:
   - `NativeShape` includes optional `targetId`, `editable`, `readOnlyReason` (`raw-asymptote` | `unsupported-syntax`), and `shapeKind` (`segment` | `polygon` | `circle` | `arc` | `mark` | `path`), emitted after positional/fill/stroke attributes as `data-tsqx-editable`, `data-tsqx-target-id`, `data-tsqx-readonly-reason`, `data-tsqx-role`, and `data-tsqx-shape-kind`.
   - `getSemanticStyleCatalog(theme)` returns theme-resolved preview swatches (defaulting to `okabe-ito` when `theme === 'none'`), while preserving pinned themes (`okabe-ito-v1`, `evan`, etc.).
   - `inspectTsqxObject(source, targetId, options)` aggregates AST expression, source span, dependency links, and evaluated styles; `computeDrawStyleEdit(source, targetId, update, options)` produces minimal reversible patches that strip explicit colors only when explicitly replacing an outline role, clear slots cleanly on `null`, leave explicit outlines untouched when updating `fillRole` alone, and reject TSQX delimiters or read-only targets.
+- **Constraints & degeneracy diagnostics (`constraints.ts`, `evaluateGeometryConstraints`)**:
+  - `GeometryConstraintReport` explicitly sets `verificationKind: 'numerical'` and `isFormalProof: false` alongside `NUMERICAL_CHECK_DISCLAIMER`.
+  - Reports both passed and failed `check_*` predicates with exact `residual`, `tolerance`, `condition`, `line`, `span`, and actionable `remediationHint` (never auto-mutating constructions or guessing hypotheses).
+  - Detects near-degeneracy warnings (`zero-length`, `coincident-points`, `parallel-lines`, `tangency-small-discriminant` using dimensionless half-chord ratio `h / max(r, 1)`, `collinear-points`, `concentric-circles`, `branch-switch`) and hard degeneracies (`TSQX_EVAL_DEGENERATE`, `TSQX_EVAL_INTERSECTION_MISSING`) aligned with `assets/ldgeo.asy`.
 - **Source spans**: Every `SourceSpan` uses 1-based `line` and 0-based UTF-16 `start`/`end` (line-local) plus `startOffset`/`endOffset` (full original document, preserving `\r\n` and `\r`). `LiteralSpan` retains its original `{ line, start, end, text }` shape.
 - **Edit intents & undo**: `createEditPatch` matches exact object IDs first (disambiguating duplicate symbols like `point:P` vs `point:P#2`) and falls back to latest-definition symbol lookup. It checks target editability (`constructed`, `template-generated`, and `raw-asymptote` geometry edits, plus `~triangle`/`~regular`, raw, and unlabeled label edits without an existing direction span, are rejected with `TSQX_PATCH_UNSUPPORTED_TARGET`, while label direction edits remain allowed on constructed labeled points). `applyTextPatches` checks exact `expectedText` preconditions (failing with `TSQX_PATCH_PRECONDITION_FAILED`) and returns exact `inversePatches` for byte-for-byte undo.
 - **Diagnostic codes**:
   - `TSQX_SYNTAX_ERROR`
   - `TSQX_LINT_MISSING_PEN_SLASH`
   - `TSQX_EVAL_DEGENERATE`
+  - `TSQX_EVAL_NEAR_DEGENERATE`
   - `TSQX_EVAL_INTERSECTION_MISSING`
+  - `TSQX_EVAL_BRANCH_SWITCH`
   - `TSQX_EVAL_ASSERTION_FAILED`
   - `TSQX_UNSUPPORTED_SMOOTH_PATH` (`fallbackRequired: true`)
   - `TSQX_UNSUPPORTED_RAW_ASYMPTOTE` (`fallbackRequired: true`)

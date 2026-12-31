@@ -208,4 +208,17 @@ test('browser ESM core produces identical scene, SVG, diagnostics, dependencies,
       shapeKind: s.shapeKind,
     }))
   );
+
+  // LEY-16 constraints & degeneracy parity
+  assert.deepEqual(browserCore.DEFAULT_GEOMETRY_TOLERANCES, nodeCore.DEFAULT_GEOMETRY_TOLERANCES);
+  assert.equal(browserCore.NUMERICAL_CHECK_DISCLAIMER, nodeCore.NUMERICAL_CHECK_DISCLAIMER);
+  const checkSrc = 'A = (0, 0)\nB = (2, 0)\nC = (1, 0.005)\nO = circumcenter A B C\n!check_perp(A, B, A, C, "not perp");\nO--A--B--C--cycle\n';
+  assert.deepEqual(
+    browserCore.evaluateGeometryConstraints(checkSrc),
+    nodeCore.evaluateGeometryConstraints(checkSrc)
+  );
+  assert.deepEqual(
+    browserCore.analyzeTsqx(checkSrc).constraintReport,
+    nodeCore.analyzeTsqx(checkSrc).constraintReport
+  );
 });

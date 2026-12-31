@@ -667,4 +667,50 @@ fs.writeFileSync(${JSON.stringify(converted)}, '');
 		}
 	});
 
+	test('surfaces numerical check reports and near-degeneracy warnings in PreviewManager without zoom buttons', async () => {
+		const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'tsqx-checks-preview-'));
+		const sourcePath = path.join(directory, 'checks.tsqx');
+		const source = 'A = (0, 0)\nB = (2, 0)\nC = (1, 0.005)\nO = circumcenter A B C\n!check_perp(A, B, A, C, "not perp");\nO--A--B--C--cycle\n';
+		const evaluated = evaluateTsqxNative(source, { theme: 'okabe-ito', extraArgs: ['-p'] });
+		assert.strictEqual(evaluated.supported, true);
+		assert.ok((evaluated.checks ?? []).length === 1);
+		assert.strictEqual(evaluated.checks?.[0].passed, false);
+		assert.strictEqual(evaluated.checks?.[0].verificationKind, 'numerical');
+		assert.ok((evaluated.degeneracies ?? []).some(d => d.code === 'TSQX_EVAL_NEAR_DEGENERATE'));
+		assert.ok(evaluated.scene);
+		const { svg } = renderNativeSvg(evaluated.scene);
+
+		const manager = new PreviewManager();
+		try {
+			manager.showInstant(sourcePath, {
+				supported: true,
+				svg,
+				checks: [{
+					name: 'check_perp',
+					message: evaluated.checks?.[0].message ?? 'failed',
+					passed: false,
+					line: 5,
+					residual: evaluated.checks?.[0].residual,
+					tolerance: evaluated.checks?.[0].tolerance,
+					condition: evaluated.checks?.[0].condition,
+					verificationKind: 'numerical',
+					remediationHint: evaluated.checks?.[0].remediationHint,
+				}],
+				degeneracies: evaluated.degeneracies,
+				points: evaluated.scene.points,
+				theme: 'okabe-ito',
+				elapsedMs: 0,
+			}, undefined, 1);
+			const panel = manager['panels'].get(sourcePath);
+			assert.ok(panel);
+			assert.doesNotMatch(panel.webview.html, /<button|zoomIn|zoomOut|getElementById\('(?:actual|fit)'\)/);
+			assert.match(panel.webview.html, /id="viewport" tabindex="0"/);
+			assert.match(panel.webview.html, /id="checksBadge" class="badge clickable" role="button" tabindex="0"/);
+			assert.match(panel.webview.html, /numericalCheckDisclaimer/);
+		} finally {
+			manager.dispose();
+			await fs.promises.rm(directory, { recursive: true, force: true });
+		}
+	});
+
 });

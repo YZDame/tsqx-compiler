@@ -47,6 +47,14 @@ export interface PreviewI18nStrings {
   inspectorKindMark: string;
   inspectorKindPath: string;
   inspectorKindRaw: string;
+  numericalCheckDisclaimer: string;
+  geometryWarningsTemplate: string;
+  degenerateRetainedTemplate: string;
+  checksToggleHint: string;
+  checkPassedPrefix: string;
+  checkFailedPrefix: string;
+  warningPrefix: string;
+  checksAndWarningsTemplate: string;
 }
 
 export const PREVIEW_L10N_KEYS: Readonly<PreviewI18nStrings> = {
@@ -95,6 +103,14 @@ export const PREVIEW_L10N_KEYS: Readonly<PreviewI18nStrings> = {
   inspectorKindMark: 'Mark',
   inspectorKindPath: 'Path',
   inspectorKindRaw: 'Raw Asymptote',
+  numericalCheckDisclaimer: 'Numerical floating-point check only (not a formal theorem proof).',
+  geometryWarningsTemplate: '{0} geometry warning(s)',
+  degenerateRetainedTemplate: 'Showing last valid figure · Degenerate at line {0}: {1}',
+  checksToggleHint: 'Click to toggle numerical check and warning details',
+  checkPassedPrefix: 'PASS',
+  checkFailedPrefix: 'FAIL',
+  warningPrefix: 'WARN',
+  checksAndWarningsTemplate: '{0} failed · {1} warning(s)',
 };
 
 let cachedZhCnBundle: Record<string, string> | undefined;
@@ -173,6 +189,14 @@ export function getPreviewStrings(
     inspectorKindMark: resolve(PREVIEW_L10N_KEYS.inspectorKindMark),
     inspectorKindPath: resolve(PREVIEW_L10N_KEYS.inspectorKindPath),
     inspectorKindRaw: resolve(PREVIEW_L10N_KEYS.inspectorKindRaw),
+    numericalCheckDisclaimer: resolve(PREVIEW_L10N_KEYS.numericalCheckDisclaimer),
+    geometryWarningsTemplate: resolve(PREVIEW_L10N_KEYS.geometryWarningsTemplate),
+    degenerateRetainedTemplate: resolve(PREVIEW_L10N_KEYS.degenerateRetainedTemplate),
+    checksToggleHint: resolve(PREVIEW_L10N_KEYS.checksToggleHint),
+    checkPassedPrefix: resolve(PREVIEW_L10N_KEYS.checkPassedPrefix),
+    checkFailedPrefix: resolve(PREVIEW_L10N_KEYS.checkFailedPrefix),
+    warningPrefix: resolve(PREVIEW_L10N_KEYS.warningPrefix),
+    checksAndWarningsTemplate: resolve(PREVIEW_L10N_KEYS.checksAndWarningsTemplate),
   };
 }
 

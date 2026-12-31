@@ -41,6 +41,7 @@
 - **模板与代码片段** — 快速创建常见三角形、中心、垂足、圆和绘制结构
 - **语言辅助** — 内置函数与点补全、悬停文档、文档大纲和定义跳转
 - **SVG 与 PNG 导出** — 通过 Poppler 转换正式 PDF，并可设置 PNG 分辨率
+- **自动简体中文与英文界面** — 随 VS Code 显示语言自动切换（`zh-cn` / `zh-hans` ↔ 默认英文回退），保留 TSQX V2 语法、标识符与原始编译器报错
 
 ## TSQX 项目导航
 
@@ -116,6 +117,12 @@
 当 `tsqx.theme` 为 `auto` 时，扩展会先向上查找目录中的 `.tsqxrc.json`（`"theme"` 字段）或 `project.yaml`（`tsqx_theme:` 字段）；未配置时，若检测到源码使用了 `given`/`aux`/`key`/`fill1` 等语义令牌或 `otherPt`/`check_perp` 等 `ldgeo` 函数，则自动以 `okabe-ito` 主题应用（`.tsqx` 源码保持零样板）。
 
 相对输出目录以工作区根目录为基准，并保留源码的子目录结构。例如 `chapter1/figures/a.tsqx` 会输出为 `.tsqx-build/chapter1/figures/a.pdf`。同时支持绝对路径以及 `${workspaceFolder}`、`${fileDirname}` 变量。
+
+## 界面语言与本地化
+
+扩展会随 VS Code 的显示语言自动切换界面语言（`zh-cn` / `zh-hans` 显示简体中文；英文及其他未支持语言默认回退为英文）。命令 ID、设置键、枚举值、TSQX V2 语法与关键字、文件路径以及原始 Asymptote / `tsqx` 编译器报错保持原样，确保中英文环境下编译与排查行为一致。
+
+新增用户可见文案时，请沿用 VS Code 原生本地化机制：清单字段写入 `package.nls.json` 与 `package.nls.zh-cn.json`，运行时与预览 Webview 文案通过 `vscode.l10n.t(...)` 与 `l10n/bundle.l10n.json`、`l10n/bundle.l10n.zh-cn.json` 维护。
 
 ## 图形配色
 
@@ -198,7 +205,7 @@ npm run smoke:compile -- /path/to/tsqx-guide/book/examples/figures/fig1.tsqx
 | --- | --- |
 | **Build（编译）** | 从模板新建图形，编译当前文件或整个工作区 |
 | **Preview & Export（预览与导出）** | 打开实时预览、PDF 或 ASY，导出 SVG 或 PNG |
-| **Snippets（片段）** | 浏览起始图形、点与交点、三角形的中心与圆、绘图样式 |
+| **Snippets（代码片段）** | 浏览起始图形、点与交点、三角形的中心与圆、绘图样式 |
 | **Tools & Settings（工具与设置）** | 切换自动编译、清理产物、看编译日志、诊断工具链、运行初次配置、设置文件语言 |
 
 编辑 TSQX 文件时，可以输入 `tsqx-` 查看补全，也可以运行 **TSQX: Insert Snippet** 按名称、前缀或说明搜索。在侧栏点选片段也能直接插入。按 **Tab** 在占位符之间跳转。例如，`tsqx-incircle` 绘制三角形的内切圆，`tsqx-path-intersections` 定义两条路径的两个交点。

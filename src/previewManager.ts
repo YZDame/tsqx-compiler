@@ -2,6 +2,13 @@ import * as crypto from 'crypto';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { InstantPreviewResult } from './livePreviewEngine';
+import {
+  escapeHtml,
+  getPreviewHtmlLang,
+  getPreviewStrings,
+  PreviewI18nStrings,
+  serializeJsonForScript,
+} from './previewI18n';
 
 export class PreviewManager implements vscode.Disposable {
   private readonly panels = new Map<string, vscode.WebviewPanel>();
@@ -85,7 +92,7 @@ export class PreviewManager implements vscode.Disposable {
   ): vscode.WebviewPanel {
     const panel = vscode.window.createWebviewPanel(
       'tsqxPreview',
-      `TSQX Preview: ${path.basename(sourcePath)}`,
+      vscode.l10n.t('TSQX Preview: {0}', path.basename(sourcePath)),
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
       {
         enableScripts: true,
@@ -93,7 +100,9 @@ export class PreviewManager implements vscode.Disposable {
         localResourceRoots,
       }
     );
-    panel.webview.html = previewHtml(panel.webview, initialSvgPath);
+    const lang = getPreviewHtmlLang(vscode.env.language);
+    const i18n = getPreviewStrings(vscode.env.language, key => vscode.l10n.t(key));
+    panel.webview.html = previewHtml(panel.webview, initialSvgPath, lang, i18n);
     panel.onDidDispose(() => this.panels.delete(sourcePath));
     panel.webview.onDidReceiveMessage((message: { type?: string; line?: number }) => {
       if (message?.type === 'revealLine' && typeof message.line === 'number'
@@ -129,11 +138,16 @@ export class PreviewManager implements vscode.Disposable {
   }
 }
 
-function previewHtml(webview: vscode.Webview, svgPath?: string): string {
+function previewHtml(
+  webview: vscode.Webview,
+  svgPath: string | undefined,
+  lang: string,
+  i18n: PreviewI18nStrings
+): string {
   const nonce = crypto.randomBytes(16).toString('hex');
   const svgUri = svgPath ? webview.asWebviewUri(vscode.Uri.file(svgPath)).toString() : '';
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${escapeHtml(lang)}">
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource}; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
@@ -158,21 +172,29 @@ function previewHtml(webview: vscode.Webview, svgPath?: string): string {
 </head>
 <body>
   <div id="toolbar">
-    <span id="modeBadge" class="badge">Preview</span>
+    <span id="modeBadge" class="badge">${escapeHtml(i18n.preview)}</span>
     <span id="checksBadge" class="badge"></span>
     <span id="status">100%</span>
   </div>
   <div id="checksBanner"></div>
-  <div id="viewport" tabindex="0" aria-label="Figure preview. Use plus and minus to zoom, zero to fit width.">
+  <div id="viewport" tabindex="0" aria-label="${escapeHtml(i18n.viewportAriaLabel)}">
     <div id="error"></div>
     <div id="instantHost"></div>
-    <img id="figure" src="${svgUri}" alt="TSQX figure preview">
+    <img id="figure" src="${svgUri}" alt="${escapeHtml(i18n.figureAlt)}">
   </div>
   <script nonce="${nonce}">
+    const i18n = ${serializeJsonForScript(i18n)};
+    function formatTemplate(template, ...args) {
+      return template.replace(/\\{(\\d+)\\}/g, (match, indexText) => {
+        const index = Number(indexText);
+        return index < args.length ? String(args[index]) : match;
+      });
+    }
     const vscode = acquireVsCodeApi();
     const viewport = document.getElementById('viewport');
     let image = document.getElementById('figure');
     let exactRequest = 0;
+    let isShowingExact = false;
     const instantHost = document.getElementById('instantHost');
     const modeBadge = document.getElementById('modeBadge');
     const checksBadge = document.getElementById('checksBadge');
@@ -243,7 +265,8 @@ function previewHtml(webview: vscode.Webview, svgPath?: string): string {
       error.style.display = 'none';
       instantHost.style.display = 'none';
       image.style.display = 'inline-block';
-      modeBadge.textContent = 'Compiled SVG';
+      isShowingExact = true;
+      modeBadge.textContent = i18n.compiledSvg;
       modeBadge.className = 'badge ok';
       applyZoom();
       requestAnimationFrame(() => {
@@ -271,11 +294,11 @@ function previewHtml(webview: vscode.Webview, svgPath?: string): string {
       const failed = checks.filter(c => !c.passed);
       checksBadge.style.display = 'inline-block';
       if (failed.length === 0) {
-        checksBadge.textContent = checks.length + ' checks passed';
+        checksBadge.textContent = formatTemplate(i18n.checksPassedTemplate, checks.length);
         checksBadge.className = 'badge ok';
         checksBanner.style.display = 'none';
       } else {
-        checksBadge.textContent = failed.length + '/' + checks.length + ' checks failed';
+        checksBadge.textContent = formatTemplate(i18n.checksFailedTemplate, failed.length, checks.length);
         checksBadge.className = 'badge fail';
         checksBanner.textContent = failed.map(c => c.name + ': ' + c.message + (c.detail ? ' (' + c.detail + ')' : '')).join(' | ');
         checksBanner.style.display = 'block';
@@ -298,8 +321,9 @@ function previewHtml(webview: vscode.Webview, svgPath?: string): string {
         nextImage.src = event.data.uri;
       } else if (event.data.type === 'invalidateExact') {
         exactRequest += 1;
-        if (modeBadge.textContent === 'Compiled SVG') {
-          modeBadge.textContent = 'Previous compiled preview';
+        if (isShowingExact) {
+          isShowingExact = false;
+          modeBadge.textContent = i18n.previousCompiledPreview;
           modeBadge.className = 'badge';
         }
       } else if (event.data.type === 'instant') {
@@ -313,8 +337,9 @@ function previewHtml(webview: vscode.Webview, svgPath?: string): string {
             image.style.display = 'none';
             instantHost.replaceChildren(document.importNode(svgEl, true));
             instantHost.style.display = 'inline-block';
+            isShowingExact = false;
             const ms = typeof event.data.elapsedMs === 'number' ? event.data.elapsedMs.toFixed(1) : '0';
-            modeBadge.textContent = 'Instant SVG (' + ms + ' ms · ' + event.data.theme + ')';
+            modeBadge.textContent = formatTemplate(i18n.instantSvgTemplate, ms, event.data.theme);
             modeBadge.className = 'badge';
             applyZoom();
             requestAnimationFrame(() => {
@@ -324,7 +349,8 @@ function previewHtml(webview: vscode.Webview, svgPath?: string): string {
           }
         } else {
           instantHost.style.display = 'none';
-          modeBadge.textContent = image.naturalWidth ? 'Previous compiled preview' : 'Waiting for compilation';
+          isShowingExact = false;
+          modeBadge.textContent = image.naturalWidth ? i18n.previousCompiledPreview : i18n.waitingForCompilation;
           modeBadge.className = 'badge';
           if (image.naturalWidth) { image.style.display = 'inline-block'; }
         }

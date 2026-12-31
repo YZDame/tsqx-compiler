@@ -41,6 +41,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
 - **Templates and Snippets** — Start common triangle, center, foot, circle, and drawing constructions quickly.
 - **Language Assistance** — Built-in and point completion, hover documentation, document outline, and go-to-definition.
 - **SVG and PNG Export** — Convert the generated PDF through Poppler with configurable PNG resolution.
+- **Automatic Simplified Chinese & English UI** — Follows VS Code's Display Language (`zh-cn` / `zh-hans` ↔ English fallback) while keeping TSQX V2 syntax, identifiers, and raw compiler errors intact.
 
 ## TSQX Ecosystem
 
@@ -116,6 +117,12 @@ The built-in TypeScript transpiler is the default. In `auto` mode, the extension
 With `"tsqx.theme": "auto"`, the extension first checks ancestor `.tsqxrc.json` (`theme`) and `project.yaml` (`tsqx_theme`) files; otherwise it activates `okabe-ito` automatically whenever semantic tokens (`given`, `aux`, `key`, `fill1`, ...) or `ldgeo.asy` helpers (`otherPt`, `check_perp`, ...) appear in the `.tsqx` source (keeping `.tsqx` files zero-boilerplate).
 
 Relative output directories are resolved from the workspace root. The source folder structure is retained below that directory, so `chapter1/figures/a.tsqx` becomes `.tsqx-build/chapter1/figures/a.pdf`. Absolute paths and the `${workspaceFolder}` / `${fileDirname}` variables are also supported.
+
+## Display Language
+
+The extension follows VS Code's Display Language automatically (`zh-cn` / `zh-hans` switches to Simplified Chinese; English and all other locales fall back to English). Command IDs, setting keys, enum values, TSQX V2 syntax/keywords, file paths, and raw Asymptote/`tsqx` compiler messages remain untranslated so behavior and troubleshooting stay identical across locales.
+
+Contributors adding new user-facing text should use `package.nls.json` / `package.nls.zh-cn.json` for manifest entries and `vscode.l10n.t(...)` with `l10n/bundle.l10n.json` / `l10n/bundle.l10n.zh-cn.json` for runtime and Webview strings.
 
 ## Diagram Themes
 

@@ -2,10 +2,16 @@ import * as vscode from 'vscode';
 import { CompilationResult } from './compiler';
 import { lintTsqxSource } from './languageModel';
 
+const MISSING_PEN_SLASH_PATTERN = /^Missing '\/' before pen style "([^"]+)"\. Write "([^"]+)" so TSQX emits valid Asymptote\.$/;
+
 export function createSourceLintDiagnostics(sourceText: string): vscode.Diagnostic[] {
   return lintTsqxSource(sourceText).map(warning => {
     const range = new vscode.Range(warning.line, warning.start, warning.line, warning.end);
-    const diagnostic = new vscode.Diagnostic(range, warning.message, vscode.DiagnosticSeverity.Warning);
+    const match = warning.message.match(MISSING_PEN_SLASH_PATTERN);
+    const message = match
+      ? vscode.l10n.t('Missing \'/\' before pen style "{0}". Write "{1}" so TSQX emits valid Asymptote.', match[1], match[2])
+      : warning.message;
+    const diagnostic = new vscode.Diagnostic(range, message, vscode.DiagnosticSeverity.Warning);
     diagnostic.source = 'TSQX Compiler (lint)';
     if (warning.code) {
       diagnostic.code = warning.code;
@@ -50,13 +56,13 @@ export function createDiagnosticEntries(
   for (const asyError of surfacedErrors) {
     const mappedLine = asyError.sourceLine !== undefined ? Math.max(0, asyError.sourceLine - 1) : 0;
     const sourceMessage = asyError.line
-      ? `Asymptote compilation failed (generated ASY line ${asyError.line}): ${asyError.message}`
-      : `Asymptote compilation failed: ${asyError.message}`;
+      ? vscode.l10n.t('Asymptote compilation failed (generated ASY line {0}): {1}', asyError.line, asyError.message)
+      : vscode.l10n.t('Asymptote compilation failed: {0}', asyError.message);
     const diagnostic = new vscode.Diagnostic(
       new vscode.Range(mappedLine, 0, mappedLine, 1),
       asyError.sourceLine !== undefined
         ? sourceMessage
-        : `${sourceMessage}. Open the generated .asy file to inspect the error.`,
+        : vscode.l10n.t('{0}. Open the generated .asy file to inspect the error.', sourceMessage),
       vscode.DiagnosticSeverity.Error
     );
     diagnostic.source = 'TSQX Compiler (generated ASY)';
@@ -72,8 +78,8 @@ export function createDiagnosticEntries(
         new vscode.DiagnosticRelatedInformation(
           generatedLocation,
           asyError.sourceLine !== undefined
-            ? `Mapped from generated Asymptote line ${asyError.line}.`
-            : 'Generated Asymptote error location (not a TSQX source line).'
+            ? vscode.l10n.t('Mapped from generated Asymptote line {0}.', asyError.line)
+            : vscode.l10n.t('Generated Asymptote error location (not a TSQX source line).')
         ),
       ];
     }

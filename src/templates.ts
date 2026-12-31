@@ -3,9 +3,16 @@ import * as path from 'path';
 import { FIGURE_TEMPLATES } from './figureTemplates';
 
 export async function openFigureTemplate(): Promise<void> {
-  const template = await vscode.window.showQuickPick([...FIGURE_TEMPLATES], {
-    title: 'Create a TSQX figure from a template',
-  });
+  const template = await vscode.window.showQuickPick(
+    FIGURE_TEMPLATES.map(item => ({
+      ...item,
+      label: vscode.l10n.t(item.label),
+      description: vscode.l10n.t(item.description),
+    })),
+    {
+      title: vscode.l10n.t('Create a TSQX figure from a template'),
+    }
+  );
   if (!template) {
     return;
   }
@@ -14,8 +21,8 @@ export async function openFigureTemplate(): Promise<void> {
     defaultUri: workspaceRoot
       ? vscode.Uri.file(path.join(workspaceRoot, template.filename))
       : undefined,
-    filters: { 'TSQX figure': ['tsqx'] },
-    title: 'Save the new TSQX figure',
+    filters: { [vscode.l10n.t('TSQX figure')]: ['tsqx'] },
+    title: vscode.l10n.t('Save the new TSQX figure'),
   });
   if (!destination) {
     return;

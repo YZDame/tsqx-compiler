@@ -19,6 +19,8 @@ const commandRows = {
 	],
 	'tsqx-preview-export': [
 		['Live Preview', 'tsqx.preview', 'open-preview'],
+		['Edit Figure', 'tsqx.editFigure', 'edit'],
+		['Save a Copy…', 'tsqx.saveVersion', 'save-as'],
 		['Open Generated PDF', 'tsqx.openPdf', 'file-pdf'],
 		['Export as SVG', 'tsqx.exportSvg', 'file-media'],
 		['Export as PNG', 'tsqx.exportPng', 'file-media'],
@@ -66,7 +68,12 @@ export class TsqxSidebarProvider implements vscode.TreeDataProvider<vscode.TreeI
 			item.id = command;
 			item.command = { command, title: localizedLabel };
 			item.iconPath = new vscode.ThemeIcon(icon);
-			if (command === 'tsqx.toggleAutoCompile') {
+			if (command === 'tsqx.editFigure') {
+				item.description = vscode.l10n.t('Drag points and labels');
+				item.tooltip = vscode.l10n.t('Drag free points or labels. Release to update the source. Undo in the editor.');
+			} else if (command === 'tsqx.saveVersion') {
+				item.tooltip = vscode.l10n.t('Save current source to a new file without replacing the original.');
+			} else if (command === 'tsqx.toggleAutoCompile') {
 				const uri = vscode.window.activeTextEditor?.document.uri;
 				const autoCompile = vscode.workspace.getConfiguration('tsqx', uri).get('autoCompileOnSave', true);
 				item.description = autoCompile ? vscode.l10n.t('ON') : vscode.l10n.t('OFF');

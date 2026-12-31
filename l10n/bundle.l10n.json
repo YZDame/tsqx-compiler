@@ -336,5 +336,14 @@
   "Bold lines for large screens": "Bold lines for large screens",
   "Match Evan-style geometry notes": "Match Evan-style geometry notes",
   "No theme": "No theme",
-  "Use your own drawing styles": "Use your own drawing styles"
+  "Use your own drawing styles": "Use your own drawing styles",
+  "Drag points and labels": "Drag points and labels",
+  "Drag free points or labels. Release to update the source. Undo in the editor.": "Drag free points or labels. Release to update the source. Undo in the editor.",
+  "Save current source to a new file without replacing the original.": "Save current source to a new file without replacing the original.",
+  "This drawing cannot be edited interactively.": "This drawing cannot be edited interactively.",
+  "Choose a new .tsqx filename.": "Choose a new .tsqx filename.",
+  "Saved a copy to {0}": "Saved a copy to {0}",
+  "Could not save a copy: {0}": "Could not save a copy: {0}",
+  "Edit Figure": "Edit Figure",
+  "Save a Copy…": "Save a Copy…"
 }

@@ -336,5 +336,14 @@
   "Bold lines for large screens": "加粗线条，方便远距离观看",
   "Match Evan-style geometry notes": "适合 Evan 风格的几何笔记",
   "No theme": "无主题",
-  "Use your own drawing styles": "自行指定画笔和颜色"
+  "Use your own drawing styles": "自行指定画笔和颜色",
+  "Drag points and labels": "拖动自由点和标签",
+  "Drag free points or labels. Release to update the source. Undo in the editor.": "拖动自由点或标签，松手更新源码。可在编辑器中撤销。",
+  "Save current source to a new file without replacing the original.": "将当前源码保存到新文件，不覆盖原文件。",
+  "This drawing cannot be edited interactively.": "此图暂不支持交互编辑。",
+  "Choose a new .tsqx filename.": "请使用新的 .tsqx 文件名。",
+  "Saved a copy to {0}": "已保存副本到 {0}",
+  "Could not save a copy: {0}": "无法保存副本：{0}",
+  "Edit Figure": "编辑图形",
+  "Save a Copy…": "另存新版本…"
 }

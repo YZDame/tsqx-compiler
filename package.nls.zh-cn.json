@@ -55,5 +55,7 @@
   "config.customLdgeoPath.description": "可选的自定义 ldgeo.asy 主题/辅助库路径（启用 tsqx_theme.py 时通过 --ldgeo 传递）。留空时使用默认库。",
   "config.livePreviewOnType.description": "启用 tsqx.instantLivePreview 时，使用带源码跳转功能的原生渲染器生成即时预览。",
   "config.pdfEngine.description": "生成正式 `.pdf` 文件的引擎：`asymptote`（默认）使用常驻温热 Asymptote + LaTeX 后端（含语义缓存）；`fast` 对纯 TSQX 图形在进程内直出 PDF 1.4（<1 ms），遇到原生 `!` 命令时回退到 Asymptote。",
-  "config.instantLivePreview.description": "键入声明式 TSQX 几何代码时提供 <10ms 即时 SVG 预览与 check_* 不变量诊断，并在编译完成后自动升级为同版本的编译 SVG。"
+  "config.instantLivePreview.description": "键入声明式 TSQX 几何代码时提供 <10ms 即时 SVG 预览与 check_* 不变量诊断，并在编译完成后自动升级为同版本的编译 SVG。",
+  "command.editFigure.title": "编辑图形",
+  "command.saveVersion.title": "另存新版本…"
 }

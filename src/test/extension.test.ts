@@ -84,6 +84,8 @@ suite('Extension Test Suite', () => {
 		for (const [view, expected] of [
 			['tsqx-commands', 'tsqx.compile'],
 			['tsqx-preview-export', 'tsqx.preview'],
+			['tsqx-preview-export', 'tsqx.editFigure'],
+			['tsqx-preview-export', 'tsqx.saveVersion'],
 			['tsqx-tools', 'tsqx.showOutput'],
 			['tsqx-tools', 'tsqx.canvasBackground'],
 		] as const) {

@@ -6,6 +6,7 @@ All notable changes to the TSQX Compiler extension will be documented in this fi
 
 ## [0.10.2]
 
+- Add Edit Figure and Save a Copy to the sidebar. Keep interactive mode active through background compilation.
 - Limit preview backgrounds to the figure and remember the selection in extension storage if VS Code cannot write the setting.
 - Show localized theme names and brief usage suggestions without internal numbering.
 

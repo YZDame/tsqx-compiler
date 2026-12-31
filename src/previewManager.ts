@@ -64,6 +64,14 @@ interface WebviewMessage {
 }
 
 export class PreviewManager implements vscode.Disposable {
+  activeSource(): string | undefined {
+    return [...this.panels].find(([, panel]) => panel.active)?.[0];
+  }
+
+  preferEditing(sourcePath: string, enabled: boolean): void {
+    void this.panels.get(sourcePath)?.webview.postMessage({ type: 'preferEditing', enabled });
+  }
+
   updateCanvasBackground(): void {
     for (const panel of this.panels.values()) {
       void panel.webview.postMessage({ type: 'canvasBackground', value: canvasBackground() });
@@ -113,7 +121,7 @@ export class PreviewManager implements vscode.Disposable {
   show(sourcePath: string, svgPath: string): void {
     const existing = this.panels.get(sourcePath);
     if (existing) {
-      existing.reveal(vscode.ViewColumn.Beside, true);
+      if (!existing.visible) { existing.reveal(vscode.ViewColumn.Beside, true); }
       this.postUpdate(existing, svgPath);
       return;
     }
@@ -137,7 +145,7 @@ export class PreviewManager implements vscode.Disposable {
   ): void {
     const existing = this.panels.get(sourcePath);
     if (existing) {
-      existing.reveal(vscode.ViewColumn.Beside, true);
+      if (!existing.visible) { existing.reveal(vscode.ViewColumn.Beside, true); }
       this.postInstant(existing, preview, documentVersion);
       return;
     }
@@ -514,6 +522,7 @@ function previewHtml(
     const viewport = document.getElementById('viewport');
     let image = document.getElementById('figure');
     let exactRequest = 0;
+    let preferEditing = false;
     let isShowingExact = false;
     let hasInstantSvg = false;
     let currentDocVersion = undefined;
@@ -895,6 +904,7 @@ function previewHtml(
       }
     }
     function showExact() {
+      if (preferEditing && hasInstantSvg) { return; }
       cancelActiveDrag();
       hideInspector();
       setEditBadge('', false, 0);
@@ -924,9 +934,11 @@ function previewHtml(
     }
     function togglePreviewMode() {
       if (isShowingExact && hasInstantSvg) {
+        preferEditing = true;
         pendingScroll = { left: viewport.scrollLeft, top: viewport.scrollTop };
         showInstantView();
       } else if (!isShowingExact && image.naturalWidth > 0) {
+        preferEditing = false;
         pendingScroll = { left: viewport.scrollLeft, top: viewport.scrollTop };
         showExact();
       }
@@ -1427,7 +1439,10 @@ function previewHtml(
     }
 
     window.addEventListener('message', event => {
-      if (event.data.type === 'canvasBackground') {
+      if (event.data.type === 'preferEditing') {
+        preferEditing = event.data.enabled;
+        if (preferEditing && isShowingExact && hasInstantSvg) { showInstantView(); }
+      } else if (event.data.type === 'canvasBackground') {
         document.body.dataset.paper = event.data.value;
         syncPaper();
       } else if (event.data.type === 'update') {
@@ -1440,7 +1455,8 @@ function previewHtml(
           if (request !== exactRequest) { return; }
           image.replaceWith(nextImage);
           image = nextImage;
-          showExact();
+          if (preferEditing && hasInstantSvg) { image.style.display = 'none'; }
+          else { showExact(); }
         }, { once: true });
         nextImage.src = event.data.uri;
       } else if (event.data.type === 'invalidateExact') {

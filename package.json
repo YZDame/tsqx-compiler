@@ -135,6 +135,18 @@
         "category": "TSQX"
       },
       {
+        "command": "tsqx.editFigure",
+        "title": "%command.editFigure.title%",
+        "icon": "$(edit)",
+        "category": "TSQX"
+      },
+      {
+        "command": "tsqx.saveVersion",
+        "title": "%command.saveVersion.title%",
+        "icon": "$(save-as)",
+        "category": "TSQX"
+      },
+      {
         "command": "tsqx.openPdf",
         "title": "%command.openPdf.title%",
         "icon": "$(file-pdf)",

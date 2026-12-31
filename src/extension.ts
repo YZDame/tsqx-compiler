@@ -399,11 +399,48 @@ export function activate(context: vscode.ExtensionContext) {
 		})
 	);
 
+	context.subscriptions.push(
+		vscode.commands.registerCommand('tsqx.editFigure', async () => {
+			const file = previewManager.activeSource() ?? resolveFilePath();
+			if (!file) { return; }
+			const doc = findOpenSource(file) ?? await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+			const preview = computeInstantPreview(file, doc.getText());
+			if (!preview.supported || !preview.svg) {
+				void vscode.window.showWarningMessage(vscode.l10n.t('This drawing cannot be edited interactively.'));
+				return;
+			}
+			previewManager.showInstant(file, preview, path.dirname(getPreviewSvgPath(file)), doc.version);
+			previewManager.preferEditing(file, true);
+		}),
+		vscode.commands.registerCommand('tsqx.saveVersion', async () => {
+			const file = previewManager.activeSource() ?? resolveFilePath();
+			if (!file) { return; }
+			const parsed = path.parse(file);
+			const target = await vscode.window.showSaveDialog({
+				defaultUri: vscode.Uri.file(path.join(parsed.dir, parsed.name + '-copy.tsqx')),
+				filters: { TSQX: ['tsqx'] },
+			});
+			if (!target) { return; }
+			if (target.scheme !== 'file' || !target.fsPath.toLowerCase().endsWith('.tsqx') || findOpenSource(target.fsPath)) {
+				void vscode.window.showWarningMessage(vscode.l10n.t('Choose a new .tsqx filename.'));
+				return;
+			}
+			try {
+				const doc = findOpenSource(file) ?? await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+				await fs.promises.writeFile(target.fsPath, doc.getText(), { flag: 'wx' });
+				void vscode.window.showInformationMessage(vscode.l10n.t('Saved a copy to {0}', target.fsPath));
+			} catch (error) {
+				void vscode.window.showErrorMessage(vscode.l10n.t('Could not save a copy: {0}', String(error)));
+			}
+		})
+	);
+
 	// Preview: open instant SVG preview beside editor immediately when supported,
 	// then upgrade to exact Asymptote SVG in background (or compile synchronously on fallback)
 	context.subscriptions.push(
 		vscode.commands.registerCommand('tsqx.preview', async (uri?: vscode.Uri) => {
-			const filePath = resolveFilePath(uri);
+			const filePath = uri?.fsPath ?? previewManager.activeSource() ?? resolveFilePath();
+			if (filePath) { previewManager.preferEditing(filePath, false); }
 			if (!filePath) { return; }
 			const pdfPath = getPdfPath(filePath);
 			const config = getConfig(vscode.Uri.file(filePath));

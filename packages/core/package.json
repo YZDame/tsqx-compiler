@@ -1,0 +1,25 @@
+{
+  "name": "tsqx-core",
+  "version": "0.1.0",
+  "description": "Portable TSQX geometry, transpilation, and SVG preview for browsers and Web Workers",
+  "type": "module",
+  "types": "./dist/browser.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js"
+    }
+  },
+  "files": ["dist", "THIRD_PARTY_NOTICES.md"],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YZDame/tsqx-compiler.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://yzdame.github.io/tsqx-guide/",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

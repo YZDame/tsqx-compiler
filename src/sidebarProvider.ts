@@ -1,4 +1,4 @@
-import { canvasBackground } from './canvas';
+import { canvasBackground, canvasShadow } from './canvas';
 import * as vscode from 'vscode';
 
 type CommandView = 'tsqx-commands' | 'tsqx-preview-export' | 'tsqx-tools';
@@ -19,7 +19,7 @@ const commandRows = {
 	],
 	'tsqx-preview-export': [
 		['Live Preview', 'tsqx.preview', 'open-preview'],
-		['Edit Figure', 'tsqx.editFigure', 'edit'],
+		['Preview Mode', 'tsqx.editFigure', 'edit'],
 		['Save a Copy…', 'tsqx.saveVersion', 'save-as'],
 		['Open Generated PDF', 'tsqx.openPdf', 'file-pdf'],
 		['Export as SVG', 'tsqx.exportSvg', 'file-media'],
@@ -30,6 +30,7 @@ const commandRows = {
 	'tsqx-tools': [
 		['Select Diagram Theme', 'tsqx.selectTheme', 'symbol-color'],
 		['Canvas Background', 'tsqx.canvasBackground', 'color-mode'],
+		['Canvas Shadow', 'tsqx.canvasShadow', 'layers'],
 		['Toggle Auto-Compile', 'tsqx.toggleAutoCompile', 'eye'],
 		['Clean Generated Artifacts', 'tsqx.cleanArtifacts', 'trash'],
 		['Show Compiler Output', 'tsqx.showOutput', 'output'],
@@ -68,7 +69,9 @@ export class TsqxSidebarProvider implements vscode.TreeDataProvider<vscode.TreeI
 			item.id = command;
 			item.command = { command, title: localizedLabel };
 			item.iconPath = new vscode.ThemeIcon(icon);
-			if (command === 'tsqx.editFigure') {
+			if (command === 'tsqx.canvasShadow') {
+				item.description = shadowChoices().find(item => item.value === canvasShadow())?.label;
+			} else if (command === 'tsqx.editFigure') {
 				item.description = vscode.l10n.t('Drag points and labels');
 				item.tooltip = vscode.l10n.t('Drag free points or labels. Release to update the source. Undo in the editor.');
 			} else if (command === 'tsqx.saveVersion') {
@@ -107,4 +110,12 @@ export function diagramThemes() {
 		{ value: 'evan', label: 'Evan', description: vscode.l10n.t('Match Evan-style geometry notes') },
 		{ value: 'none', label: vscode.l10n.t('No theme'), description: vscode.l10n.t('Use your own drawing styles') },
 	] as const;
+}
+
+export function shadowChoices() {
+	return [
+		{ value: 'auto', label: vscode.l10n.t('Automatic') },
+		{ value: 'on', label: vscode.l10n.t('Always on') },
+		{ value: 'off', label: vscode.l10n.t('Always off') },
+	];
 }

@@ -8,7 +8,7 @@ export function initCanvas(state: vscode.Memento) {
 
 export function canvasBackground(): string {
   const value = storage?.get<string>(key) ?? vscode.workspace.getConfiguration('tsqx').get<string>('canvasBackground');
-  return value === 'black' || value === 'transparent' ? value : 'white';
+  return value === 'black' || value === 'white' ? value : 'transparent';
 }
 
 export async function clearCanvasFallback() {
@@ -28,4 +28,8 @@ export async function saveCanvas(value: string, config = vscode.workspace.getCon
     }
   }
   await storage?.update(key, value);
+}
+
+export function canvasShadow() {
+  return vscode.workspace.getConfiguration('tsqx').get<string>('canvasShadow', 'auto');
 }

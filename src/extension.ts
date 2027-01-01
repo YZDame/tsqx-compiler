@@ -23,7 +23,7 @@ import { parseTranspilerArgs, transpileTsqx } from './transpiler';
 import { createDiagnosticEntries, createSourceLintDiagnostics } from './diagnostics';
 import { CompileCoordinator } from './compileCoordinator';
 import { resolveOutputDirectory } from './outputDirectory';
-import { diagramThemes, canvasChoices, TsqxSidebarProvider } from './sidebarProvider';
+import { shadowChoices, diagramThemes, canvasChoices, TsqxSidebarProvider } from './sidebarProvider';
 import { registerSnippetView } from './snippetView';
 import { registerLanguageFeatures } from './languageFeatures';
 import { openFigureTemplate } from './templates';
@@ -400,9 +400,51 @@ export function activate(context: vscode.ExtensionContext) {
 	);
 
 	context.subscriptions.push(
+		vscode.commands.registerCommand('tsqx.canvasShadow', async () => {
+			const pick = await vscode.window.showQuickPick(shadowChoices(), { title: vscode.l10n.t('Canvas Shadow') });
+			if (!pick) { return; }
+			const config = vscode.workspace.getConfiguration('tsqx');
+			await config.update('canvasShadow', pick.value, config.inspect('canvasShadow')?.workspaceValue === undefined);
+		}),
+		vscode.commands.registerCommand('tsqx.copyPreview', async () => {
+			const file = previewManager.activeSource() ?? resolveFilePath();
+			if (!file) { return; }
+			const pick = await vscode.window.showQuickPick(['TSQX', 'Asymptote'], { title: vscode.l10n.t('Copy source') });
+			if (!pick) { return; }
+			const doc = findOpenSource(file) ?? await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+			if (pick === 'TSQX') { return vscode.env.clipboard.writeText(doc.getText()); }
+			if (doc.isDirty) { return vscode.window.showWarningMessage(vscode.l10n.t('Save the source first.')); }
+			await exportStandaloneAsy(doc.uri, true);
+		}),
+		vscode.commands.registerCommand('tsqx.exportPreview', async () => {
+			const file = previewManager.activeSource() ?? resolveFilePath();
+			if (!file) { return; }
+			const pick = await vscode.window.showQuickPick(['SVG', 'PNG', 'PDF', 'Asymptote', 'TSQX'], { title: vscode.l10n.t('Export figure') });
+			if (!pick) { return; }
+			if (pick === 'TSQX') { return vscode.commands.executeCommand('tsqx.saveVersion', vscode.Uri.file(file)); }
+			if (findOpenSource(file)?.isDirty) { return vscode.window.showWarningMessage(vscode.l10n.t('Save the source first.')); }
+			if (pick === 'Asymptote') { return exportStandaloneAsy(vscode.Uri.file(file)); }
+			if (pick === 'PDF') {
+				const dest = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(file + '.pdf'), filters: { PDF: ['pdf'] } });
+				if (!dest || !dest.fsPath.toLowerCase().endsWith('.pdf')) { return; }
+				const result = await compileFile(file);
+				if (result?.success && result.pdfPath !== dest.fsPath) {
+					await vscode.workspace.fs.copy(vscode.Uri.file(result.pdfPath), dest, { overwrite: true });
+				}
+				return;
+			}
+			return exportFigure(pick === 'PNG' ? 'png' : 'svg', vscode.Uri.file(file));
+		}),
 		vscode.commands.registerCommand('tsqx.editFigure', async () => {
 			const file = previewManager.activeSource() ?? resolveFilePath();
 			if (!file) { return; }
+			const editing = previewManager.isEditing(file);
+			const pick = await vscode.window.showQuickPick([
+				{ label: vscode.l10n.t('Read-only'), edit: false, description: editing ? '' : '$(check)' },
+				{ label: vscode.l10n.t('Editing'), edit: true, description: editing ? '$(check)' : '', detail: vscode.l10n.t('Drag points and labels') },
+			], { title: vscode.l10n.t('Preview Mode') });
+			if (!pick) { return; }
+			if (!pick.edit && previewManager.isOpen(file)) { previewManager.preferEditing(file, false); return; }
 			const doc = findOpenSource(file) ?? await vscode.workspace.openTextDocument(vscode.Uri.file(file));
 			const preview = computeInstantPreview(file, doc.getText());
 			if (!preview.supported || !preview.svg) {
@@ -410,10 +452,10 @@ export function activate(context: vscode.ExtensionContext) {
 				return;
 			}
 			previewManager.showInstant(file, preview, path.dirname(getPreviewSvgPath(file)), doc.version);
-			previewManager.preferEditing(file, true);
+			previewManager.preferEditing(file, pick.edit);
 		}),
-		vscode.commands.registerCommand('tsqx.saveVersion', async () => {
-			const file = previewManager.activeSource() ?? resolveFilePath();
+		vscode.commands.registerCommand('tsqx.saveVersion', async (uri?: vscode.Uri) => {
+			const file = uri?.fsPath ?? previewManager.activeSource() ?? resolveFilePath();
 			if (!file) { return; }
 			const parsed = path.parse(file);
 			const target = await vscode.window.showSaveDialog({
@@ -714,6 +756,11 @@ export function activate(context: vscode.ExtensionContext) {
 	// --- Configuration changes ---
 	context.subscriptions.push(
 		vscode.workspace.onDidChangeConfiguration((e) => {
+			if (e.affectsConfiguration('tsqx.canvasShadow')) {
+				previewManager.updateCanvasBackground();
+				settingsView.refresh();
+			}
+			if (e.affectsConfiguration('tsqx.canvasShadow') && !Object.keys(context.extension.packageJSON.contributes.configuration.properties).some(key => key !== 'tsqx.canvasShadow' && e.affectsConfiguration(key))) { return; }
 			if (e.affectsConfiguration('tsqx.canvasBackground')) {
 				void clearCanvasFallback().then(() => {
 					previewManager.updateCanvasBackground();
@@ -1299,9 +1346,9 @@ async function selectDiagramTheme(settingsView: TsqxSidebarProvider): Promise<vo
 	const uri = vscode.window.activeTextEditor?.document.uri;
 	const config = getConfig(uri);
 	const current = normalizeThemeSetting(config.get<string>('theme', 'auto'));
-	const choices = diagramThemes();
+	const choices = diagramThemes().filter(item => item.value !== 'okabe-ito-v1');
 	const picked = await vscode.window.showQuickPick(choices, {
-		title: vscode.l10n.t('Select TSQX Diagram Theme (current: {0})', choices.find(item => item.value === current)?.label ?? current),
+		title: vscode.l10n.t('Select TSQX Diagram Theme (current: {0})', diagramThemes().find(item => item.value === current)?.label ?? current),
 	});
 	if (!picked) {
 		return;
@@ -1323,7 +1370,7 @@ async function selectDiagramTheme(settingsView: TsqxSidebarProvider): Promise<vo
 	}
 }
 
-async function exportStandaloneAsy(uri?: vscode.Uri): Promise<void> {
+async function exportStandaloneAsy(uri?: vscode.Uri, copy = false): Promise<void> {
 	const filePath = resolveFilePath(uri);
 	if (!filePath) {
 		return;
@@ -1334,7 +1381,7 @@ async function exportStandaloneAsy(uri?: vscode.Uri): Promise<void> {
 		path.dirname(filePath),
 		`${path.basename(filePath, path.extname(filePath))}.standalone.asy`
 	);
-	const destination = await vscode.window.showSaveDialog({
+	const destination = copy ? fileUri : await vscode.window.showSaveDialog({
 		defaultUri: vscode.Uri.file(defaultTarget),
 		filters: { [vscode.l10n.t('Asymptote source')]: ['asy'] },
 		title: vscode.l10n.t('Export standalone Asymptote file (with theme inlined)'),
@@ -1373,6 +1420,7 @@ async function exportStandaloneAsy(uri?: vscode.Uri): Promise<void> {
 		);
 		return;
 	}
+	if (copy) { await vscode.env.clipboard.writeText(result.asySource); return; }
 	await fs.promises.writeFile(destination.fsPath, result.asySource, 'utf8');
 	const doc = await vscode.workspace.openTextDocument(destination);
 	await vscode.window.showTextDocument(doc, { preview: true, viewColumn: vscode.ViewColumn.Beside });

@@ -56,6 +56,10 @@
   "config.livePreviewOnType.description": "启用 tsqx.instantLivePreview 时，使用带源码跳转功能的原生渲染器生成即时预览。",
   "config.pdfEngine.description": "生成正式 `.pdf` 文件的引擎：`asymptote`（默认）使用常驻温热 Asymptote + LaTeX 后端（含语义缓存）；`fast` 对纯 TSQX 图形在进程内直出 PDF 1.4（<1 ms），遇到原生 `!` 命令时回退到 Asymptote。",
   "config.instantLivePreview.description": "键入声明式 TSQX 几何代码时提供 <10ms 即时 SVG 预览与 check_* 不变量诊断，并在编译完成后自动升级为同版本的编译 SVG。",
-  "command.editFigure.title": "编辑图形",
-  "command.saveVersion.title": "另存新版本…"
+  "command.editFigure.title": "预览模式切换",
+  "command.saveVersion.title": "另存新版本…",
+  "command.copyPreview.title": "复制源码",
+  "command.exportPreview.title": "导出图形",
+  "command.canvasShadow.title": "画布悬浮效果",
+  "config.canvasShadow.description": "自动模式只为白色和黑色画布显示阴影。"
 }

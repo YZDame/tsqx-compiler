@@ -1,4 +1,4 @@
-import { canvasBackground } from './canvas';
+import { canvasBackground, canvasShadow } from './canvas';
 import * as crypto from 'crypto';
 import * as path from 'path';
 import * as vscode from 'vscode';
@@ -64,6 +64,10 @@ interface WebviewMessage {
 }
 
 export class PreviewManager implements vscode.Disposable {
+  private readonly editing = new Set<string>();
+
+  isEditing(file: string) { return this.editing.has(file); }
+
   activeSource(): string | undefined {
     return [...this.panels].find(([, panel]) => panel.active)?.[0];
   }
@@ -74,7 +78,7 @@ export class PreviewManager implements vscode.Disposable {
 
   updateCanvasBackground(): void {
     for (const panel of this.panels.values()) {
-      void panel.webview.postMessage({ type: 'canvasBackground', value: canvasBackground() });
+      void panel.webview.postMessage({ type: 'canvasBackground', value: canvasBackground(), shadow: canvasShadow() });
     }
   }
 
@@ -220,14 +224,22 @@ export class PreviewManager implements vscode.Disposable {
     panel.webview.html = previewHtml(panel.webview, initialSvgPath, lang, i18n);
     panel.onDidChangeViewState(({ webviewPanel }) => {
       if (webviewPanel.visible) {
-        void webviewPanel.webview.postMessage({ type: 'canvasBackground', value: canvasBackground() });
+        void webviewPanel.webview.postMessage({ type: 'canvasBackground', value: canvasBackground(), shadow: canvasShadow() });
       }
     });
     panel.onDidDispose(() => {
       this.panels.delete(sourcePath);
+      this.editing.delete(sourcePath);
       this.closeHandler?.(sourcePath);
     });
     panel.webview.onDidReceiveMessage((message: WebviewMessage) => {
+      if (message?.type === 'editing' || message?.type === 'reading') {
+        if (message.type === 'editing') { this.editing.add(sourcePath); }
+        else { this.editing.delete(sourcePath); }
+        const state = message.type === 'editing' ? vscode.l10n.t('Editing') : vscode.l10n.t('Read-only');
+        panel.title = state + ' · ' + path.basename(sourcePath);
+        return;
+      }
       const documentVersion = typeof message?.documentVersion === 'number'
         && Number.isSafeInteger(message.documentVersion) && message.documentVersion >= 0
         ? message.documentVersion
@@ -359,7 +371,7 @@ function previewHtml(
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <style nonce="${nonce}">
     html, body { height: 100%; margin: 0; color: var(--vscode-foreground); background: var(--vscode-editor-background); }
-    body { display: grid; grid-template-rows: minmax(0,1fr) auto auto auto; font-family: var(--vscode-font-family); }
+    body { padding: 0; box-sizing: border-box; display: grid; grid-template-rows: minmax(0,1fr) auto auto auto; font-family: var(--vscode-font-family); }
     .badge { font-size: 11px; padding: 2px 7px; border-radius: 10px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
     .badge.ok { background: #1b6e35; color: #ffffff; }
     .badge.warn { background: #b45309; color: #ffffff; }
@@ -379,6 +391,11 @@ function previewHtml(
     .check-hint { opacity: .85; }
     .check-note { font-size: 10px; opacity: .75; margin-top: 2px; border-top: 1px dashed var(--vscode-panel-border); padding-top: 3px; }
     #viewport { grid-row: 1; background: var(--vscode-editor-background); overflow: auto; padding: 24px; text-align: center; }
+    #viewport:focus { outline: none; }
+    #viewport:focus-visible #paper { outline: 1px solid var(--vscode-focusBorder); }
+    body[data-shadow="on"] #paper, body[data-shadow="auto"]:not([data-paper="transparent"]) #paper {
+      box-shadow: 0 2px 5px rgba(0,0,0,.14), 0 6px 16px rgba(0,0,0,.16);
+    }
     #paper { display: inline-block; vertical-align: top; width: 100%; line-height: 0; isolation: isolate; background: var(--paper); }
     #figure { display: ${svgUri ? 'inline-block' : 'none'}; width: 100%; max-width: none; height: auto; background: transparent; }
     #instantHost { display: none; margin: 0 auto; background: transparent; }
@@ -419,7 +436,7 @@ function previewHtml(
     #error { display: none; color: var(--vscode-errorForeground); padding: 8px; }
   </style>
 </head>
-<body data-paper="${canvasBackground()}">
+<body data-shadow="${canvasShadow()}" data-paper="${canvasBackground()}">
   <span id="dragBadge" class="badge" role="status"></span>
   <div id="checksBanner" role="region" aria-live="polite"></div>
   <div id="viewport" tabindex="0" aria-keyshortcuts="M C" aria-label="${escapeHtml(i18n.viewportAriaLabel)}">
@@ -522,6 +539,12 @@ function previewHtml(
     const viewport = document.getElementById('viewport');
     let image = document.getElementById('figure');
     let exactRequest = 0;
+    let readOnly = false;
+    let exactValid = true;
+    function updateMode(editing) {
+      instantHost.inert = !editing;
+      vscode.postMessage({ type: editing ? 'editing' : 'reading' });
+    }
     let preferEditing = false;
     let isShowingExact = false;
     let hasInstantSvg = false;
@@ -912,6 +935,7 @@ function previewHtml(
       instantHost.style.display = 'none';
       image.style.display = 'inline-block';
       isShowingExact = true;
+      updateMode(false);
       applyZoom();
       requestAnimationFrame(() => {
         viewport.scrollLeft = pendingScroll.left;
@@ -925,6 +949,7 @@ function previewHtml(
       instantHost.style.display = 'inline-block';
       setEditBadge('', false, 0);
       isShowingExact = false;
+      updateMode(!readOnly);
       applySelectionHighlight();
       applyZoom();
       requestAnimationFrame(() => {
@@ -932,16 +957,17 @@ function previewHtml(
         viewport.scrollTop = pendingScroll.top;
       });
     }
+    function chooseMode(edit) {
+      if (edit && !hasInstantSvg) { return; }
+      pendingScroll = { left: viewport.scrollLeft, top: viewport.scrollTop };
+      preferEditing = edit;
+      readOnly = !edit;
+      if (!edit) { cancelActiveDrag(); hideInspector(); }
+      if (!edit && exactValid && image.naturalWidth > 0) { showExact(); }
+      else if (hasInstantSvg) { showInstantView(); }
+    }
     function togglePreviewMode() {
-      if (isShowingExact && hasInstantSvg) {
-        preferEditing = true;
-        pendingScroll = { left: viewport.scrollLeft, top: viewport.scrollTop };
-        showInstantView();
-      } else if (!isShowingExact && image.naturalWidth > 0) {
-        preferEditing = false;
-        pendingScroll = { left: viewport.scrollLeft, top: viewport.scrollTop };
-        showExact();
-      }
+      chooseMode(isShowingExact || readOnly);
     }
     viewport.addEventListener('wheel', event => {
       // Chromium reports trackpad pinch as Ctrl+wheel. Leave ordinary scrolling native.
@@ -965,6 +991,7 @@ function previewHtml(
         event.preventDefault();
         return;
       }
+      if (readOnly) { return; }
       if ((event.key === 'Backspace' || event.key === 'Delete') && !dragState && !isShowingExact) {
         if (selectedKind === 'label' && selectedTargetId && selectedEditable && selectedDirToken) {
           vscode.postMessage({
@@ -1440,10 +1467,10 @@ function previewHtml(
 
     window.addEventListener('message', event => {
       if (event.data.type === 'preferEditing') {
-        preferEditing = event.data.enabled;
-        if (preferEditing && isShowingExact && hasInstantSvg) { showInstantView(); }
+        chooseMode(event.data.enabled);
       } else if (event.data.type === 'canvasBackground') {
         document.body.dataset.paper = event.data.value;
+        document.body.dataset.shadow = event.data.shadow || 'auto';
         syncPaper();
       } else if (event.data.type === 'update') {
         pendingScroll = { left: viewport.scrollLeft, top: viewport.scrollTop };
@@ -1455,12 +1482,14 @@ function previewHtml(
           if (request !== exactRequest) { return; }
           image.replaceWith(nextImage);
           image = nextImage;
+          exactValid = true;
           if (preferEditing && hasInstantSvg) { image.style.display = 'none'; }
           else { showExact(); }
         }, { once: true });
         nextImage.src = event.data.uri;
       } else if (event.data.type === 'invalidateExact') {
         exactRequest += 1;
+        exactValid = false;
         if (isShowingExact) {
           isShowingExact = false;
         }
@@ -1533,6 +1562,7 @@ function previewHtml(
         } else {
           cancelActiveDrag();
           hasInstantSvg = false;
+          updateMode(false);
           instantHost.style.display = 'none';
           isShowingExact = false;
           setEditBadge(image.naturalWidth ? i18n.previousCompiledPreview : i18n.waitingForCompilation, false, 0);

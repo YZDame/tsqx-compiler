@@ -344,6 +344,14 @@
   "Choose a new .tsqx filename.": "请使用新的 .tsqx 文件名。",
   "Saved a copy to {0}": "已保存副本到 {0}",
   "Could not save a copy: {0}": "无法保存副本：{0}",
-  "Edit Figure": "编辑图形",
-  "Save a Copy…": "另存新版本…"
+  "Save a Copy…": "另存新版本…",
+  "Preview Mode": "预览模式切换",
+  "Editing": "编辑模式",
+  "Read-only": "只读预览",
+  "Canvas Shadow": "画布悬浮效果",
+  "Always on": "始终开启",
+  "Always off": "始终关闭",
+  "Copy source": "复制源码",
+  "Export figure": "导出图形",
+  "Save the source first.": "请先保存当前源码。"
 }

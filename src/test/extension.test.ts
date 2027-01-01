@@ -61,7 +61,7 @@ suite('Extension Test Suite', () => {
 		const config = vscode.workspace.getConfiguration('tsqx');
 
 		assert.strictEqual(config.get('autoCompileOnSave'), true);
-		assert.strictEqual(config.get('canvasBackground'), 'white');
+		assert.strictEqual(config.get('canvasBackground'), 'transparent');
 		assert.strictEqual(config.get('autoCompileDelay'), 0);
 		assert.strictEqual(config.get('compilationTimeout'), 30);
 		assert.strictEqual(config.get('transpilerBackend'), 'typescript');
@@ -88,6 +88,7 @@ suite('Extension Test Suite', () => {
 			['tsqx-preview-export', 'tsqx.saveVersion'],
 			['tsqx-tools', 'tsqx.showOutput'],
 			['tsqx-tools', 'tsqx.canvasBackground'],
+			['tsqx-tools', 'tsqx.canvasShadow'],
 		] as const) {
 			const provider = new TsqxSidebarProvider(view);
 			try {
@@ -404,7 +405,7 @@ fs.writeFileSync(${JSON.stringify(converted)}, '');
 			assert.doesNotMatch(panel.webview.html, /id="(?:toolbar|modeBadge|checksBadge)"/);
 			assert.match(panel.webview.html, /#paper \{[^}]*background: var\(--paper\)/);
 			assert.doesNotMatch(panel.webview.html, /#viewport \{[^}]*background: var\(--paper\)/);
-			assert.match(panel.webview.html, /data-paper="white"/);
+			assert.match(panel.webview.html, /data-paper="transparent"/);
 			assert.match(panel.webview.html, /aria-keyshortcuts="M C"/);
 			assert.match(panel.webview.html, /event.data.type === 'canvasBackground'/);
 			assert.match(panel.webview.html, /id="dragBadge"/);

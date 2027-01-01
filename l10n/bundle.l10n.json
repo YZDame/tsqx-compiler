@@ -344,6 +344,14 @@
   "Choose a new .tsqx filename.": "Choose a new .tsqx filename.",
   "Saved a copy to {0}": "Saved a copy to {0}",
   "Could not save a copy: {0}": "Could not save a copy: {0}",
-  "Edit Figure": "Edit Figure",
-  "Save a Copy…": "Save a Copy…"
+  "Save a Copy…": "Save a Copy…",
+  "Preview Mode": "Preview Mode",
+  "Editing": "Editing",
+  "Read-only": "Read-only",
+  "Canvas Shadow": "Canvas Shadow",
+  "Always on": "Always on",
+  "Always off": "Always off",
+  "Copy source": "Copy source",
+  "Export figure": "Export figure",
+  "Save the source first.": "Save the source first."
 }

@@ -4,6 +4,11 @@ All notable changes to the TSQX Compiler extension will be documented in this fi
 
 ## [Unreleased]
 
+## [0.10.3]
+
+- Restore cached TeX labels, align canvas margins and add optional paper shadows.
+- Add native preview mode, source copy and export menus. Default to transparent paper.
+
 ## [0.10.2]
 
 - Add Edit Figure and Save a Copy to the sidebar. Keep interactive mode active through background compilation.

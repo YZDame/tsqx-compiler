@@ -56,6 +56,10 @@
   "config.livePreviewOnType.description": "Use the native renderer with source navigation for instant previews when tsqx.instantLivePreview is enabled.",
   "config.pdfEngine.description": "Engine used to generate formal `.pdf` files: `asymptote` (default) compiles with the persistent warm Asymptote + LaTeX backend (with semantic caching), while `fast` emits PDF 1.4 directly in-process (<1 ms) for pure TSQX diagrams and falls back to Asymptote for raw `!` commands.",
   "config.instantLivePreview.description": "Render an instant sub-10ms live SVG preview and check_* invariant diagnostics while typing declarative TSQX geometry, automatically upgrading to the compiled SVG for the same revision.",
-  "command.editFigure.title": "Edit Figure",
-  "command.saveVersion.title": "Save a Copy…"
+  "command.editFigure.title": "Preview Mode",
+  "command.saveVersion.title": "Save a Copy…",
+  "command.copyPreview.title": "Copy source",
+  "command.exportPreview.title": "Export figure",
+  "command.canvasShadow.title": "Canvas Shadow",
+  "config.canvasShadow.description": "Automatic adds a shadow to white and black canvases only."
 }

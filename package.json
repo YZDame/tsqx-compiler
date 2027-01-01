@@ -2,7 +2,7 @@
   "name": "tsqx-compiler",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "0.10.2",
+  "version": "0.10.3",
   "publisher": "LYDT",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -239,6 +239,24 @@
         "title": "%command.insertSnippet.title%",
         "icon": "$(symbol-snippet)",
         "category": "TSQX"
+      },
+      {
+        "command": "tsqx.copyPreview",
+        "title": "%command.copyPreview.title%",
+        "category": "TSQX",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "tsqx.exportPreview",
+        "title": "%command.exportPreview.title%",
+        "category": "TSQX",
+        "icon": "$(export)"
+      },
+      {
+        "command": "tsqx.canvasShadow",
+        "title": "%command.canvasShadow.title%",
+        "category": "TSQX",
+        "icon": "$(layers)"
       }
     ],
     "menus": {
@@ -252,6 +270,21 @@
           "command": "tsqx.openGeneratedAsy",
           "when": "resourceLangId == tsqx",
           "group": "navigation@1"
+        },
+        {
+          "command": "tsqx.editFigure",
+          "when": "activeWebviewPanelId == tsqxPreview",
+          "group": "navigation@1"
+        },
+        {
+          "command": "tsqx.copyPreview",
+          "when": "activeWebviewPanelId == tsqxPreview",
+          "group": "navigation@2"
+        },
+        {
+          "command": "tsqx.exportPreview",
+          "when": "activeWebviewPanelId == tsqxPreview",
+          "group": "navigation@3"
         }
       ],
       "view/title": [
@@ -466,7 +499,7 @@
             "black",
             "transparent"
           ],
-          "default": "white",
+          "default": "transparent",
           "scope": "window",
           "description": "%config.canvasBackground.description%"
         },
@@ -549,6 +582,17 @@
           "type": "boolean",
           "default": true,
           "description": "%config.instantLivePreview.description%"
+        },
+        "tsqx.canvasShadow": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "on",
+            "off"
+          ],
+          "default": "auto",
+          "scope": "window",
+          "description": "%config.canvasShadow.description%"
         }
       }
     }

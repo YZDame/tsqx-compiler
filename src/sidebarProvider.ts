@@ -31,6 +31,8 @@ const commandRows = {
 		['Select Diagram Theme', 'tsqx.selectTheme', 'symbol-color'],
 		['Canvas Background', 'tsqx.canvasBackground', 'color-mode'],
 		['Canvas Shadow', 'tsqx.canvasShadow', 'layers'],
+		['PNG Resolution', 'tsqx.choosePngDpi', 'screen-full'],
+		['All Settings', 'tsqx.allSettings', 'settings-gear'],
 		['Toggle Auto-Compile', 'tsqx.toggleAutoCompile', 'eye'],
 		['Clean Generated Artifacts', 'tsqx.cleanArtifacts', 'trash'],
 		['Show Compiler Output', 'tsqx.showOutput', 'output'],
@@ -69,7 +71,9 @@ export class TsqxSidebarProvider implements vscode.TreeDataProvider<vscode.TreeI
 			item.id = command;
 			item.command = { command, title: localizedLabel };
 			item.iconPath = new vscode.ThemeIcon(icon);
-			if (command === 'tsqx.canvasShadow') {
+			if (command === 'tsqx.choosePngDpi') {
+				item.description = vscode.workspace.getConfiguration('tsqx').get<number>('pngDpi', 900) + ' DPI';
+			} else if (command === 'tsqx.canvasShadow') {
 				item.description = shadowChoices().find(item => item.value === canvasShadow())?.label;
 			} else if (command === 'tsqx.editFigure') {
 				item.description = vscode.l10n.t('Drag points and labels');

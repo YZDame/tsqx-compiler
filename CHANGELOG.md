@@ -4,6 +4,11 @@ All notable changes to the TSQX Compiler extension will be documented in this fi
 
 ## [Unreleased]
 
+## [0.10.4]
+
+- Export PNG at 900 DPI by default, with sidebar presets and custom values up to 1200 DPI.
+- Open all extension settings from the sidebar and tune preview geometry, timing and parallel compilation.
+
 ## [0.10.3]
 
 - Restore cached TeX labels, align canvas margins and add optional paper shadows.

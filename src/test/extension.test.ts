@@ -70,7 +70,7 @@ suite('Extension Test Suite', () => {
 		assert.deepStrictEqual(config.get('extraTsqxArgs'), ['-p']);
 		assert.strictEqual(config.get('outputDirectory'), '');
 		assert.strictEqual(config.get('pdfConverterPath'), 'pdftocairo');
-		assert.strictEqual(config.get('pngDpi'), 144);
+		assert.strictEqual(config.get('pngDpi'), 900);
 		assert.strictEqual(config.get('themeScriptPath'), '');
 		assert.strictEqual(config.get('pythonPath'), '');
 	});
@@ -89,6 +89,8 @@ suite('Extension Test Suite', () => {
 			['tsqx-tools', 'tsqx.showOutput'],
 			['tsqx-tools', 'tsqx.canvasBackground'],
 			['tsqx-tools', 'tsqx.canvasShadow'],
+			['tsqx-tools', 'tsqx.choosePngDpi'],
+			['tsqx-tools', 'tsqx.allSettings'],
 		] as const) {
 			const provider = new TsqxSidebarProvider(view);
 			try {

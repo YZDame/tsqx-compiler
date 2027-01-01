@@ -98,7 +98,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
   "tsqx.tsqxPath": "tsqx",             // path to tsqx executable (when using Python backend)
   "tsqx.asyPath": "asy",               // path to Asymptote executable
   "tsqx.pdfConverterPath": "pdftocairo", // Poppler converter used by Asymptote preview/export and TeX glyph cache
-  "tsqx.pngDpi": 144,                  // PNG export resolution (72–600 DPI)
+  "tsqx.pngDpi": 900,                  // PNG export resolution (72–1200 DPI)
   "tsqx.outputDirectory": "",          // empty: beside source; e.g. ".tsqx-build"
   "tsqx.extraTsqxArgs": ["-p"],        // extra CLI args; each argument is a separate array item
   "tsqx.theme": "auto",                // semantic theme: auto / latte / tol-muted / okabe-ito / okabe-ito-v1 / matlab / colormath / classic / print / flexoki / slides / evan / none
@@ -159,6 +159,8 @@ When Asymptote reports an error, the built-in transpiler maps generated `.asy` l
 If compilation fails while a live preview is open, the extension keeps the last successful drawing visible and displays a warning that it is **not the latest source output**. A successful recompilation refreshes the drawing and clears the warning.
 
 ## Preview, Caching, and Export
+
+**Tools & Settings → PNG Resolution** defaults to 900 DPI. Choose 300 for smaller files or 1200 for fine linework. **All Settings** opens the complete extension preferences, including preview padding, zoom, keyboard and wheel sensitivity, refresh timing, and workspace concurrency.
 
 Under **Preview & Export**, choose **Preview Mode → Editing** to drag free points or labels. **Save a Copy…** writes current source edits to a new .tsqx file and keeps the original editor open. Choose **Live Preview** to resume compiled previews.
 The preview title bar offers a mode picker, source copy (TSQX or standalone ASY), and export (SVG, PNG, PDF, ASY or TSQX). Existing projects can still use `okabe-ito-v1`.

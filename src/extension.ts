@@ -400,6 +400,30 @@ export function activate(context: vscode.ExtensionContext) {
 	);
 
 	context.subscriptions.push(
+		vscode.commands.registerCommand('tsqx.allSettings', () =>
+			vscode.commands.executeCommand('workbench.action.openSettings', '@ext:LYDT.tsqx-compiler')),
+		vscode.commands.registerCommand('tsqx.choosePngDpi', async () => {
+			const config = getConfig();
+			const current = config.get<number>('pngDpi', 900);
+			const presets = [
+				{ dpi: 900, description: vscode.l10n.t('Teaching and print') },
+				{ dpi: 1200, description: vscode.l10n.t('Fine linework') },
+				{ dpi: 600, description: vscode.l10n.t('High quality') },
+				{ dpi: 300, description: vscode.l10n.t('Small files') },
+				{ dpi: 144, description: vscode.l10n.t('Screen') },
+			].map(item => ({ ...item, label: (current === item.dpi ? '$(check) ' : '') + item.dpi + ' DPI' }));
+			const pick = await vscode.window.showQuickPick([
+				...presets, { dpi: 0, label: vscode.l10n.t('Custom…'), description: '72–1200 DPI' },
+			], { title: vscode.l10n.t('PNG Resolution') });
+			if (!pick) { return; }
+			const dpi = pick.dpi || Number(await vscode.window.showInputBox({
+				title: vscode.l10n.t('PNG Resolution'), value: String(current),
+				validateInput: value => /^\d+$/.test(value) && Number(value) >= 72 && Number(value) <= 1200
+					? undefined : vscode.l10n.t('Enter an integer from 72 to 1200.'),
+			}));
+			if (!dpi || dpi === current) { return; }
+			await config.update('pngDpi', dpi, config.inspect('pngDpi')?.workspaceValue === undefined);
+		}),
 		vscode.commands.registerCommand('tsqx.canvasShadow', async () => {
 			const pick = await vscode.window.showQuickPick(shadowChoices(), { title: vscode.l10n.t('Canvas Shadow') });
 			if (!pick) { return; }
@@ -686,7 +710,7 @@ export function activate(context: vscode.ExtensionContext) {
 		lintDebounceTimers.set(key, setTimeout(() => {
 			lintDebounceTimers.delete(key);
 			refreshSourceLint(doc);
-		}, 120));
+		}, getConfig().get<number>('lintDelay', 120)));
 	};
 	context.subscriptions.push(
 		vscode.workspace.onDidOpenTextDocument(doc => {
@@ -756,28 +780,25 @@ export function activate(context: vscode.ExtensionContext) {
 	// --- Configuration changes ---
 	context.subscriptions.push(
 		vscode.workspace.onDidChangeConfiguration((e) => {
-			if (e.affectsConfiguration('tsqx.canvasShadow')) {
-				previewManager.updateCanvasBackground();
-				settingsView.refresh();
-			}
-			if (e.affectsConfiguration('tsqx.canvasShadow') && !Object.keys(context.extension.packageJSON.contributes.configuration.properties).some(key => key !== 'tsqx.canvasShadow' && e.affectsConfiguration(key))) { return; }
-			if (e.affectsConfiguration('tsqx.canvasBackground')) {
+			if (!e.affectsConfiguration('tsqx')) { return; }
+			const keys = Object.keys(context.extension.packageJSON.contributes.configuration.properties);
+			const changed = keys.filter(key => e.affectsConfiguration(key));
+			if (changed.includes('tsqx.canvasBackground')) {
 				void clearCanvasFallback().then(() => {
 					previewManager.updateCanvasBackground();
 					settingsView.refresh();
 				});
-				const keys = Object.keys(context.extension.packageJSON.contributes.configuration.properties);
-				if (!keys.some(key => key !== 'tsqx.canvasBackground' && e.affectsConfiguration(key))) { return; }
+			} else if (changed.some(key => /^tsqx\.(canvasShadow|canvasPadding|zoomStep|wheelSensitivity|checksHeight|feedbackDuration)$/.test(key))) {
+				previewManager.updateCanvasBackground();
 			}
-			if (e.affectsConfiguration('tsqx')) {
-				invalidateThemeCache();
-				updateStatusBar();
-				settingsView.refresh();
-				for (const doc of vscode.workspace.textDocuments) {
-					if (e.affectsConfiguration('tsqx.extraTsqxArgs', doc.uri)) { refreshSourceLint(doc); }
-					if (isTsqxFile(doc) && previewManager.isOpen(doc.uri.fsPath)) {
-						scheduleInstantPreview(doc, 0);
-					}
+			settingsView.refresh();
+			if (changed.every(key => /^tsqx\.(canvasBackground|canvasShadow|pngDpi|canvasPadding|previewZoom|zoomStep|wheelSensitivity|previewDelay|lintDelay|compileConcurrency|checksHeight|feedbackDuration)$/.test(key))) { return; }
+			invalidateThemeCache();
+			updateStatusBar();
+			for (const doc of vscode.workspace.textDocuments) {
+				if (e.affectsConfiguration('tsqx.extraTsqxArgs', doc.uri)) { refreshSourceLint(doc); }
+				if (isTsqxFile(doc) && previewManager.isOpen(doc.uri.fsPath)) {
+					scheduleInstantPreview(doc, 0);
 				}
 			}
 		})
@@ -1002,7 +1023,7 @@ async function compileWorkspace(): Promise<void> {
 	const startedAt = Date.now();
 	let succeeded = 0;
 	let cachedCount = 0;
-	const concurrency = Math.max(1, Math.min(os.cpus().length || 2, 4));
+	const concurrency = Math.max(1, Math.min(os.cpus().length || 2, getConfig().get<number>('compileConcurrency', 4)));
 	let failed = 0;
 	let cancelled = false;
 
@@ -1768,7 +1789,7 @@ function getConversionOptions(sourcePath: string) {
 	return {
 		command: config.get<string>('pdfConverterPath', 'pdftocairo'),
 		timeoutMs: config.get<number>('compilationTimeout', 30) * 1000,
-		pngDpi: config.get<number>('pngDpi', 144),
+		pngDpi: config.get<number>('pngDpi', 900),
 	};
 }
 
@@ -1944,7 +1965,7 @@ function computeInstantPreview(filePath: string, source: string, renderSvg = tru
 	};
 }
 
-function scheduleInstantPreview(doc: vscode.TextDocument, delayMs = 16): void {
+function scheduleInstantPreview(doc: vscode.TextDocument, delayMs?: number): void {
 	if (!isTsqxFile(doc)) { return; }
 	const filePath = doc.uri.fsPath;
 	const config = getConfig(doc.uri);
@@ -1955,7 +1976,7 @@ function scheduleInstantPreview(doc: vscode.TextDocument, delayMs = 16): void {
 	if (existing) {
 		clearTimeout(existing);
 	}
-	const timer = setTimeout(() => refreshInstantPreview(doc), delayMs);
+	const timer = setTimeout(() => refreshInstantPreview(doc), delayMs ?? config.get<number>('previewDelay', 16));
 	instantPreviewDebounceTimers.set(filePath, timer);
 }
 

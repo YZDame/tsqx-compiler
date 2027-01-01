@@ -32,7 +32,7 @@
   "config.tsqxPath.description": "Path to the tsqx executable (Python backend only)",
   "config.asyPath.description": "Path to the Asymptote (asy) executable",
   "config.pdfConverterPath.description": "Path to pdftocairo for persistent SVG preview and SVG/PNG export",
-  "config.pngDpi.description": "Resolution in DPI for PNG exports",
+  "config.pngDpi.description": "PNG export resolution in DPI. Use 900 for teaching and print, or 300 for smaller files.",
   "config.outputDirectory.description": "Directory for generated ASY and PDF files. Empty writes beside each source. Relative paths are resolved from the workspace and preserve source subfolders. Supports `${workspaceFolder}` and `${fileDirname}`.",
   "config.extraTsqxArgs.description": "Extra CLI flags forwarded to upstream `tsqx` v2.0.0 (`-p`, `-s`, `-b`, `-t`). Prefer an array such as `[\"-p\", \"-s\", \"7.5cm\"]`. String values remain supported for compatibility.",
   "config.theme.description": "Choose a diagram palette. Automatic uses project preferences first, then the drawing content.",
@@ -61,5 +61,16 @@
   "command.copyPreview.title": "Copy source",
   "command.exportPreview.title": "Export figure",
   "command.canvasShadow.title": "Canvas Shadow",
-  "config.canvasShadow.description": "Automatic adds a shadow to white and black canvases only."
+  "config.canvasShadow.description": "Automatic adds a shadow to white and black canvases only.",
+  "config.canvasPadding.description": "Space around the preview in pixels.",
+  "config.previewZoom.description": "Initial zoom for new previews, in percent.",
+  "config.zoomStep.description": "Keyboard zoom increment in percent.",
+  "config.wheelSensitivity.description": "Trackpad and wheel zoom sensitivity in percent.",
+  "config.previewDelay.description": "Delay before updating a preview while typing, in milliseconds.",
+  "config.lintDelay.description": "Delay before checking source edits, in milliseconds.",
+  "config.compileConcurrency.description": "Maximum simultaneous workspace compilations, limited by available CPUs.",
+  "config.checksHeight.description": "Maximum height of the checks panel as a percentage of the preview.",
+  "config.feedbackDuration.description": "Duration of temporary editing messages in milliseconds.",
+  "command.choosePngDpi.title": "PNG Resolution",
+  "command.allSettings.title": "All Settings"
 }

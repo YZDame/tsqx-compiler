@@ -32,7 +32,7 @@
   "config.tsqxPath.description": "tsqx 可执行文件路径（仅 Python 后端使用）",
   "config.asyPath.description": "Asymptote (asy) 可执行文件路径",
   "config.pdfConverterPath.description": "用于持久 SVG 预览和 SVG/PNG 导出的 pdftocairo 路径",
-  "config.pngDpi.description": "PNG 导出分辨率（DPI）",
+  "config.pngDpi.description": "PNG 导出分辨率。教学和印刷建议 900 DPI，需要较小文件时可选 300 DPI。",
   "config.outputDirectory.description": "生成 ASY 和 PDF 文件的输出目录。留空时输出到源文件同目录；相对路径以工作区根目录为基准并保留子目录结构。支持 `${workspaceFolder}` 和 `${fileDirname}`。",
   "config.extraTsqxArgs.description": "传递给上游 `tsqx` v2.0.0 的额外 CLI 参数（`-p`、`-s`、`-b`、`-t`）。建议使用数组形式，例如 `[\"-p\", \"-s\", \"7.5cm\"]`。为兼容旧配置仍支持字符串。",
   "config.theme.description": "选择图形配色。自动模式优先采用项目设置，未指定时根据图形内容选择配色。",
@@ -61,5 +61,16 @@
   "command.copyPreview.title": "复制源码",
   "command.exportPreview.title": "导出图形",
   "command.canvasShadow.title": "画布悬浮效果",
-  "config.canvasShadow.description": "自动模式只为白色和黑色画布显示阴影。"
+  "config.canvasShadow.description": "自动模式只为白色和黑色画布显示阴影。",
+  "config.canvasPadding.description": "预览画布四周的留白（像素）。",
+  "config.previewZoom.description": "新预览的初始缩放比例（百分比）。",
+  "config.zoomStep.description": "键盘每次缩放的幅度（百分比）。",
+  "config.wheelSensitivity.description": "触控板与滚轮缩放灵敏度（百分比）。",
+  "config.previewDelay.description": "输入后等待多久更新预览（毫秒）。",
+  "config.lintDelay.description": "输入后等待多久检查源码（毫秒）。",
+  "config.compileConcurrency.description": "工作区同时编译的文件数上限，受可用处理器数量限制。",
+  "config.checksHeight.description": "检查详情最多占预览高度的百分比。",
+  "config.feedbackDuration.description": "临时编辑消息的显示时长（毫秒）。",
+  "command.choosePngDpi.title": "PNG 分辨率",
+  "command.allSettings.title": "全部设置"
 }

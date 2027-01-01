@@ -98,7 +98,7 @@
   "tsqx.tsqxPath": "tsqx",             // tsqx 可执行文件路径（仅 Python 后端使用）
   "tsqx.asyPath": "asy",               // Asymptote 可执行文件路径
   "tsqx.pdfConverterPath": "pdftocairo", // Asymptote 预览/导出与 TeX 字形缓存使用的 Poppler 转换器
-  "tsqx.pngDpi": 144,                  // PNG 导出分辨率（72–600 DPI）
+  "tsqx.pngDpi": 900,                  // PNG 导出分辨率（72–1200 DPI）
   "tsqx.outputDirectory": "",          // 空值：源码旁；例如 ".tsqx-build"
   "tsqx.extraTsqxArgs": ["-p"],        // 额外的 CLI 参数；每个参数单独占一个数组元素
   "tsqx.theme": "auto",                // 语义样式主题：auto / latte / tol-muted / okabe-ito / okabe-ito-v1 / matlab / colormath / classic / print / flexoki / slides / evan / none
@@ -159,6 +159,8 @@
 如果编译失败，已打开的预览会继续显示上一次成功生成的图，同时提示“当前预览并非最新编译结果”。重新编译成功后会刷新并清除提示。
 
 ## 预览、缓存与导出
+
+在「工具与设置 → PNG 分辨率」选择导出精度，默认 900 DPI。需要小文件时选 300，精细线稿可选 1200。「全部设置」可调整留白、初始缩放、键盘与滚轮灵敏度、刷新间隔及工作区编译并发数。
 
 在左侧「预览与导出」点击「预览模式切换 → 编辑模式」即可拖动自由点或标签。松手更新编辑器中的源码，点击「另存新版本…」可将当前内容写入新的 .tsqx 文件，编辑器仍打开原稿。点击「实时预览」恢复编译预览。
 预览标题栏从左到右提供模式切换、复制源码（TSQX 或独立 ASY）和导出（SVG、PNG、PDF、ASY 或 TSQX）。旧项目仍可沿用 `okabe-ito-v1`。

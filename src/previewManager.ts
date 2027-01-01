@@ -78,7 +78,7 @@ export class PreviewManager implements vscode.Disposable {
 
   updateCanvasBackground(): void {
     for (const panel of this.panels.values()) {
-      void panel.webview.postMessage({ type: 'canvasBackground', value: canvasBackground(), shadow: canvasShadow() });
+      void panel.webview.postMessage({ type: 'canvasBackground', value: canvasBackground(), shadow: canvasShadow(), preferences: previewPreferences() });
     }
   }
 
@@ -224,7 +224,7 @@ export class PreviewManager implements vscode.Disposable {
     panel.webview.html = previewHtml(panel.webview, initialSvgPath, lang, i18n);
     panel.onDidChangeViewState(({ webviewPanel }) => {
       if (webviewPanel.visible) {
-        void webviewPanel.webview.postMessage({ type: 'canvasBackground', value: canvasBackground(), shadow: canvasShadow() });
+        void webviewPanel.webview.postMessage({ type: 'canvasBackground', value: canvasBackground(), shadow: canvasShadow(), preferences: previewPreferences() });
       }
     });
     panel.onDidDispose(() => {
@@ -353,6 +353,22 @@ export class PreviewManager implements vscode.Disposable {
       documentVersion,
     });
   }
+}
+
+function previewPreferences() {
+  const config = vscode.workspace.getConfiguration('tsqx');
+  function value(key: string, fallback: number, min: number, max: number) {
+    const n = config.get<number>(key);
+    return typeof n === 'number' && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+  }
+  return {
+    padding: value('canvasPadding', 24, 0, 96),
+    zoom: value('previewZoom', 100, 10, 800) / 100,
+    step: 1 + value('zoomStep', 20, 1, 100) / 100,
+    sensitivity: value('wheelSensitivity', 100, 10, 400) / 100,
+    height: value('checksHeight', 28, 10, 70),
+    duration: value('feedbackDuration', 3500, 500, 15000),
+  };
 }
 
 function previewHtml(
@@ -564,7 +580,13 @@ function previewHtml(
     const inspectorEl = document.getElementById('inspector');
     const error = document.getElementById('error');
     const saved = vscode.getState() || {};
-    let zoom = saved.zoom || 1;
+    let preferences = ${JSON.stringify(previewPreferences())};
+    function applyPreferences() {
+      viewport.style.padding = preferences.padding + 'px';
+      checksBanner.style.maxHeight = preferences.height + 'vh';
+    }
+    applyPreferences();
+    let zoom = saved.zoom || preferences.zoom;
     let pendingScroll = { left: saved.left || 0, top: saved.top || 0 };
 
     function kindLabel(kind) {
@@ -975,7 +997,7 @@ function previewHtml(
       event.preventDefault();
       viewport.focus({ preventScroll: true });
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
-      setZoom(zoom * Math.exp(-event.deltaY * unit * 0.002), event.clientX, event.clientY);
+      setZoom(zoom * Math.exp(-event.deltaY * unit * 0.002 * preferences.sensitivity), event.clientX, event.clientY);
     }, { passive: false });
     viewport.addEventListener('keydown', event => {
       if (event.ctrlKey || event.metaKey || event.altKey) { return; }
@@ -1011,7 +1033,7 @@ function previewHtml(
         viewport.scrollTo(0, 0);
         applyZoom();
       } else if (event.key === '+' || event.key === '=' || event.key === '-') {
-        setZoom(event.key === '-' ? zoom / 1.2 : zoom * 1.2,
+        setZoom(event.key === '-' ? zoom / preferences.step : zoom * preferences.step,
           rect.left + rect.width / 2, rect.top + rect.height / 2);
       } else {
         return;
@@ -1469,6 +1491,7 @@ function previewHtml(
       if (event.data.type === 'preferEditing') {
         chooseMode(event.data.enabled);
       } else if (event.data.type === 'canvasBackground') {
+        if (event.data.preferences) { preferences = event.data.preferences; applyPreferences(); }
         document.body.dataset.paper = event.data.value;
         document.body.dataset.shadow = event.data.shadow || 'auto';
         syncPaper();
@@ -1494,7 +1517,7 @@ function previewHtml(
           isShowingExact = false;
         }
       } else if (event.data.type === 'editStatus') {
-        setEditBadge(event.data.message, Boolean(event.data.isError), 3500);
+        setEditBadge(event.data.message, Boolean(event.data.isError), preferences.duration);
       } else if (event.data.type === 'inspector') {
         renderInspector(event.data.object || null, event.data.catalog || []);
       } else if (event.data.type === 'dragPreview') {

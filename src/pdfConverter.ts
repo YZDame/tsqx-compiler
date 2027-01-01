@@ -35,7 +35,7 @@ export async function convertPdf(
         '-png',
         '-singlefile',
         '-r',
-        String(options.pngDpi ?? 144),
+        String(Math.max(72, Math.min(1200, Math.round(options.pngDpi || 900)))),
         pdfPath,
         outputBase,
       ], {

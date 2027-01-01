@@ -353,5 +353,14 @@
   "Always off": "始终关闭",
   "Copy source": "复制源码",
   "Export figure": "导出图形",
-  "Save the source first.": "请先保存当前源码。"
+  "Save the source first.": "请先保存当前源码。",
+  "Teaching and print": "教学与印刷",
+  "Small files": "小文件",
+  "Fine linework": "精细线稿",
+  "Custom…": "自定义…",
+  "Enter an integer from 72 to 1200.": "请输入 72 到 1200 之间的整数。",
+  "High quality": "高清",
+  "Screen": "屏幕浏览",
+  "PNG Resolution": "PNG 分辨率",
+  "All Settings": "全部设置"
 }

@@ -65,6 +65,7 @@ interface WebviewMessage {
 
 export class PreviewManager implements vscode.Disposable {
   private readonly editing = new Set<string>();
+  private readonly pendingEditing = new Map<string, boolean>();
 
   isEditing(file: string) { return this.editing.has(file); }
 
@@ -73,7 +74,12 @@ export class PreviewManager implements vscode.Disposable {
   }
 
   preferEditing(sourcePath: string, enabled: boolean): void {
-    void this.panels.get(sourcePath)?.webview.postMessage({ type: 'preferEditing', enabled });
+    const panel = this.panels.get(sourcePath);
+    if (!panel) {
+      this.pendingEditing.set(sourcePath, enabled);
+      return;
+    }
+    void panel.webview.postMessage({ type: 'preferEditing', enabled });
   }
 
   updateCanvasBackground(): void {
@@ -194,6 +200,7 @@ export class PreviewManager implements vscode.Disposable {
   }
 
   close(sourcePath: string): void {
+    this.pendingEditing.delete(sourcePath);
     this.panels.get(sourcePath)?.dispose();
   }
 
@@ -202,6 +209,7 @@ export class PreviewManager implements vscode.Disposable {
       panel.dispose();
     }
     this.panels.clear();
+    this.pendingEditing.clear();
   }
 
   private createPanel(
@@ -209,6 +217,8 @@ export class PreviewManager implements vscode.Disposable {
     localResourceRoots: vscode.Uri[],
     initialSvgPath?: string
   ): vscode.WebviewPanel {
+    const initialPreferEditing = this.pendingEditing.get(sourcePath);
+    this.pendingEditing.delete(sourcePath);
     const panel = vscode.window.createWebviewPanel(
       'tsqxPreview',
       vscode.l10n.t('TSQX Preview: {0}', path.basename(sourcePath)),
@@ -221,7 +231,7 @@ export class PreviewManager implements vscode.Disposable {
     );
     const lang = getPreviewHtmlLang(vscode.env.language);
     const i18n = getPreviewStrings(vscode.env.language, key => vscode.l10n.t(key));
-    panel.webview.html = previewHtml(panel.webview, initialSvgPath, lang, i18n);
+    panel.webview.html = previewHtml(panel.webview, initialSvgPath, lang, i18n, initialPreferEditing);
     panel.onDidChangeViewState(({ webviewPanel }) => {
       if (webviewPanel.visible) {
         void webviewPanel.webview.postMessage({ type: 'canvasBackground', value: canvasBackground(), shadow: canvasShadow(), preferences: previewPreferences() });
@@ -230,6 +240,7 @@ export class PreviewManager implements vscode.Disposable {
     panel.onDidDispose(() => {
       this.panels.delete(sourcePath);
       this.editing.delete(sourcePath);
+      this.pendingEditing.delete(sourcePath);
       this.closeHandler?.(sourcePath);
     });
     panel.webview.onDidReceiveMessage((message: WebviewMessage) => {
@@ -375,7 +386,8 @@ function previewHtml(
   webview: vscode.Webview,
   svgPath: string | undefined,
   lang: string,
-  i18n: PreviewI18nStrings
+  i18n: PreviewI18nStrings,
+  initialPreferEditing?: boolean
 ): string {
   const nonce = crypto.randomBytes(16).toString('hex');
   const svgUri = svgPath ? webview.asWebviewUri(vscode.Uri.file(svgPath)).toString() : '';
@@ -555,13 +567,13 @@ function previewHtml(
     const viewport = document.getElementById('viewport');
     let image = document.getElementById('figure');
     let exactRequest = 0;
-    let readOnly = false;
+    let readOnly = ${initialPreferEditing === false};
     let exactValid = true;
     function updateMode(editing) {
       instantHost.inert = !editing;
       vscode.postMessage({ type: editing ? 'editing' : 'reading' });
     }
-    let preferEditing = false;
+    let preferEditing = ${initialPreferEditing === true};
     let isShowingExact = false;
     let hasInstantSvg = false;
     let currentDocVersion = undefined;

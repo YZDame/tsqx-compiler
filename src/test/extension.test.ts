@@ -297,6 +297,29 @@ suite('Extension Test Suite', () => {
 			await fs.promises.rm(directory, { recursive: true, force: true });
 		}
 	});
+
+	test('keeps a read-only preference set before the preview panel exists', () => {
+		const manager = new PreviewManager();
+		const sourcePath = path.join(os.tmpdir(), `tsqx-preview-mode-${process.pid}.tsqx`);
+		try {
+			manager.preferEditing(sourcePath, false);
+			manager.showInstant(sourcePath, {
+				supported: true,
+				svg: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>',
+				checks: [],
+				points: {},
+				theme: 'none',
+				elapsedMs: 0,
+			}, undefined, 1);
+			const panel = manager['panels'].get(sourcePath);
+			assert.ok(panel);
+			assert.match(panel.webview.html, /let readOnly = true;/);
+			assert.match(panel.webview.html, /let preferEditing = false;/);
+		} finally {
+			manager.dispose();
+		}
+	});
+
 	test('keeps a newer editor revision visible when background compilation finishes', async function () {
 		if (process.platform === 'win32') { this.skip(); }
 		this.timeout(15_000);

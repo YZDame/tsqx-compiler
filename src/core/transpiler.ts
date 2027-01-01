@@ -218,11 +218,12 @@ function parseName(tokens: string[], softLabel: boolean): { name: string; dot: b
   if (rest.length) {
     const dirs = rest.shift()!;
     const radial = /^([\d.]+)R([\d.]+)$/.exec(dirs);
-    const pairs = Array.from(dirs.matchAll(/(\d+)([A-Z]+)/g));
     if (radial) {
       direction = radial[1] + '*dir(' + radial[2] + ')';
-    } else if (pairs.length) {
-      direction = pairs.map(m => m[1] + '*plain.' + m[2]).join('+');
+    } else if (/^(?:\d+[NSEW]+)+$/.test(dirs)) {
+      direction = Array.from(dirs.matchAll(/(\d+)([NSEW]+)/g))
+        .map(m => m[1] + '*plain.' + m[2])
+        .join('+');
     } else if (/^\d+$/.test(dirs)) {
       direction = 'dir(' + dirs + ')';
     } else if (/^N?S?E?W?$/.test(dirs)) {
@@ -475,10 +476,12 @@ export function parseTsqxDocument(source: string, options: TranspileOptions = {}
       const expressionText = lineText.slice(exprStartCol, exprEndCol);
 
       if (eq >= 0) {
-        const lhsTokens = tokenize(code.slice(0, eq));
-        if (!/^[A-Za-z_]\w*$/.test(lhsTokens[0] ?? '')) {
+        const lhsText = code.slice(0, eq);
+        const rawName = /^\s*(\S+)/.exec(lhsText)?.[1] ?? '';
+        if (!/^[A-Za-z_][\w'&]*$/.test(rawName)) {
           throw new SyntaxError('Invalid point name');
         }
+        const lhsTokens = tokenize(lhsText);
         const parsedName = parseName(lhsTokens, options.softLabel ?? false);
         const rest = lhsTokens.slice(1);
         const aliases: Record<string, string> = { '': '', ':': '', '.': 'd', ';': 'l' };

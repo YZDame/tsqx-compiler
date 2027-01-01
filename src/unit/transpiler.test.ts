@@ -48,6 +48,26 @@ test('handles ~regular generation and line-numbered syntax errors', () => {
     (error: unknown) => error instanceof TranspileSyntaxError && error.line === 2 && /point name/.test(error.message));
 });
 
+test('matches upstream point-name and direction grammar', () => {
+  for (const source of [
+    'A 1N2R = B',
+    'A N2E = B',
+    '&A = (B+C)*D',
+    "'A = CP(P, A)",
+  ]) {
+    assert.throws(
+      () => transpileTsqx(source, { terse: true }),
+      (error: unknown) => error instanceof TranspileSyntaxError && /point name|direction/.test(error.message),
+      source
+    );
+  }
+
+  const valid = transpileTsqx("A' 1N2E = (0,0)\nA& = (1,1)", { terse: true });
+  assert.match(valid, /^pair A_prime = \(0, 0\);$/m);
+  assert.match(valid, /^dot\("\$A'\$", A_prime, 1\*plain\.N\+2\*plain\.E\);$/m);
+  assert.match(valid, /^pair A_asterisk = \(1, 1\);$/m);
+});
+
 test('transpileTsqxWithSourceMap maps generated ASY lines back to exact TSQX lines', () => {
   const source = '~triangle A B C\n# comment\nH = orthocenter A B C\nA--H / blue\n';
   const { asy, lineMap } = transpileTsqxWithSourceMap(source, { preamble: true });

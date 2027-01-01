@@ -1,14 +1,18 @@
 import { execFileSync } from 'node:child_process';
-import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const outDir = path.join(root, 'out-browser');
+const outDir = path.resolve(process.argv[2] ?? path.join(root, 'out-browser'));
 const tscBin = path.join(root, 'node_modules', 'typescript', 'bin', 'tsc');
 
-await rm(outDir, { recursive: true, force: true });
-execFileSync(process.execPath, [tscBin, '-p', path.join(root, 'tsconfig.browser.json')], {
+if (process.argv[2]) {
+  await mkdir(outDir);
+} else {
+  await rm(outDir, { recursive: true, force: true });
+}
+execFileSync(process.execPath, [tscBin, '-p', path.join(root, 'tsconfig.browser.json'), '--outDir', outDir], {
   cwd: root,
   stdio: 'inherit',
 });

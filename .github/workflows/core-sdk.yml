@@ -1,0 +1,65 @@
+name: Core SDK
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/core-sdk.yml'
+      - 'packages/core/**'
+      - 'scripts/build-browser-core.mjs'
+      - 'scripts/package-core.mjs'
+      - 'src/core/**'
+      - 'tsconfig.browser.json'
+      - 'package-lock.json'
+      - 'LICENSE'
+      - 'THIRD_PARTY_NOTICES.md'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/core-sdk.yml'
+      - 'packages/core/**'
+      - 'scripts/build-browser-core.mjs'
+      - 'scripts/package-core.mjs'
+      - 'src/core/**'
+      - 'tsconfig.browser.json'
+      - 'package-lock.json'
+      - 'LICENSE'
+      - 'THIRD_PARTY_NOTICES.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/package-core.mjs
+      - name: Verify the installable tarball
+        run: |
+          archive="$(realpath dist/tsqx-core-*.tgz)"
+          consumer="$(mktemp -d)"
+          cd "$consumer"
+          npm install --ignore-scripts --no-audit --no-fund "$archive"
+          cat > smoke.mts <<'TS'
+          import assert from 'node:assert/strict';
+          import { analyzeTsqx, type CoreAnalyzeResult } from 'tsqx-core';
+          const result: CoreAnalyzeResult = analyzeTsqx('A = (0, 0)\nB = (2, 0)\nA--B\n');
+          assert.ok(result.supported);
+          assert.ok(result.svg?.includes('<svg'));
+          assert.ok(result.transpiled?.asy);
+          TS
+          node "$GITHUB_WORKSPACE/node_modules/typescript/bin/tsc" \
+            --strict --noEmit --module NodeNext --target ES2022 \
+            --typeRoots "$GITHUB_WORKSPACE/node_modules/@types" --types node smoke.mts
+          node smoke.mts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tsqx-core-npm
+          path: dist/tsqx-core-*.tgz
+          if-no-files-found: error

@@ -651,30 +651,60 @@ export function normalizeExtraArgs(value: unknown): string[] {
 
 export function splitCommandLine(value: string): string[] {
   const args: string[] = [];
+  const chars = Array.from(value.trim());
   let current = '';
   let quote: '"' | "'" | undefined;
-  let escaped = false;
 
-  for (const char of value.trim()) {
-    if (escaped) {
-      current += char;
-      escaped = false;
-      continue;
-    }
-    if (char === '\\' && quote !== "'") {
-      escaped = true;
-      continue;
-    }
-    if (quote) {
-      if (char === quote) {
+  for (let index = 0; index < chars.length; index += 1) {
+    const char = chars[index];
+
+    if (quote === "'") {
+      if (char === "'") {
         quote = undefined;
       } else {
         current += char;
       }
       continue;
     }
+
+    if (quote === '"') {
+      if (char === '\\') {
+        let backslashes = 1;
+        while (chars[index + backslashes] === '\\') {
+          backslashes += 1;
+        }
+        if (chars[index + backslashes] === '"') {
+          current += '\\'.repeat(Math.floor(backslashes / 2));
+          if (backslashes % 2 === 1) {
+            current += '"';
+          } else {
+            quote = undefined;
+          }
+          index += backslashes;
+        } else {
+          current += '\\'.repeat(backslashes);
+          index += backslashes - 1;
+        }
+        continue;
+      }
+      if (char === '"') {
+        quote = undefined;
+      } else {
+        current += char;
+      }
+      continue;
+    }
+
     if (char === '"' || char === "'") {
       quote = char;
+    } else if (char === '\\') {
+      const next = chars[index + 1];
+      if (next !== undefined && (/\s/.test(next) || next === '"' || next === "'")) {
+        current += next;
+        index += 1;
+      } else {
+        current += char;
+      }
     } else if (/\s/.test(char)) {
       if (current) {
         args.push(current);
@@ -685,9 +715,6 @@ export function splitCommandLine(value: string): string[] {
     }
   }
 
-  if (escaped) {
-    current += '\\';
-  }
   if (quote) {
     throw new Error('Unterminated quote in tsqx.extraTsqxArgs');
   }

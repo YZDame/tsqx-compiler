@@ -227,7 +227,9 @@ In a TSQX editor, type `tsqx-` to see suggestions, or run **TSQX: Insert Snippet
 
 ## DeepSeek Harness
 
-Install the `dsh-tsqx-compiler-*.tgz` asset from [GitHub Releases](https://github.com/YZDame/tsqx-compiler/releases/latest) using **Add plugin** in DeepSeek Harness. You can paste the tarball URL or use a downloaded copy with `dsh plugin --profile tui add ./dsh-tsqx-compiler-0.1.0.tgz`. The plugin provides the `tsqx_snippets` tool and a skill that can compile figures to ASY and PDF through the session shell. See the [DSH plugin guide](plugins/dsh-tsqx-compiler/README.md) for requirements.
+Install the `dsh-tsqx-compiler-0.3.0.tgz` asset from [GitHub Releases](https://github.com/YZDame/tsqx-compiler/releases/download/dsh-v0.3.0/dsh-tsqx-compiler-0.3.0.tgz) using **Add plugin** in DeepSeek Harness. You can paste the tarball URL or use a downloaded copy with `dsh plugin --profile web add ./dsh-tsqx-compiler-0.3.0.tgz`. The plugin provides the `tsqx_snippets` tool and a skill that can compile figures to ASY and PDF through the session shell. See the [DSH plugin guide](plugins/dsh-tsqx-compiler/README.md) for requirements.
+
+Open **TSQX 画布** in the Web sidebar to drag points and labels, edit source, undo changes and export preview SVG or PNG. Exact TeX exports use the session shell after review.
 
 ## Development
 

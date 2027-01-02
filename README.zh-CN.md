@@ -227,7 +227,9 @@ npm run smoke:compile -- /path/to/tsqx-guide/book/examples/figures/fig1.tsqx
 
 ## DeepSeek Harness
 
-从 [GitHub Releases](https://github.com/YZDame/tsqx-compiler/releases/latest) 获取 `dsh-tsqx-compiler-*.tgz`。在 DeepSeek Harness 的 **Add plugin** 中粘贴安装包 URL，也可以下载后运行 `dsh plugin --profile tui add ./dsh-tsqx-compiler-0.1.0.tgz`。插件提供 `tsqx_snippets` 工具，可查询与 VS Code 共用的片段和模板，还能通过会话的终端工具把图形编译成 ASY 和 PDF。依赖见 [DSH 插件说明](plugins/dsh-tsqx-compiler/README.md)。
+从 [GitHub Releases](https://github.com/YZDame/tsqx-compiler/releases/download/dsh-v0.3.0/dsh-tsqx-compiler-0.3.0.tgz) 获取 `dsh-tsqx-compiler-0.3.0.tgz`。在 DeepSeek Harness 的 **Add plugin** 中粘贴安装包 URL，也可以下载后运行 `dsh plugin --profile web add ./dsh-tsqx-compiler-0.3.0.tgz`。插件提供 `tsqx_snippets` 工具，可查询与 VS Code 共用的片段和模板，还能通过会话的终端工具把图形编译成 ASY 和 PDF。依赖见 [DSH 插件说明](plugins/dsh-tsqx-compiler/README.md)。
+
+在 Web 右侧栏打开 **TSQX 画布**，可拖动自由点和标签、编辑源码、撤销重做并导出预览 SVG 或 PNG。TeX 精排通过对话草稿请求，在检查后使用会话终端执行。
 
 ## 开发
 

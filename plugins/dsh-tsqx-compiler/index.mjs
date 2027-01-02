@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { registerCanvasHost } from './canvas-host.mjs';
 import { FIGURE_TEMPLATES } from './lib/figureTemplates.cjs';
 
 export const name = 'dsh-tsqx-compiler';
@@ -15,6 +16,8 @@ const skill = {
 };
 
 export function apply(ctx) {
+	registerCanvasHost(ctx);
+
 	ctx.inject(['skills'], child => {
 		child.effect(() => child.skills.register({
 			...skill,

@@ -4,6 +4,9 @@ All notable changes to the TSQX Compiler extension will be documented in this fi
 
 ## [Unreleased]
 
+### Added
+- DeepSeek Harness plugin 0.3.0: a right-sidebar TSQX canvas in the Web profile, built on the `tsqx-core` SDK, with direct dragging, undo, a highlighted source view, "add to chat", and SVG, PNG, PDF, Asymptote and TSQX export.
+
 ## [0.10.4]
 
 - Export PNG at 900 DPI by default, with sidebar presets and custom values up to 1200 DPI.

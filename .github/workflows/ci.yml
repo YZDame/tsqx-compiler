@@ -75,6 +75,8 @@ jobs:
             if (typeof c.compileTsqx !== "function") process.exit(1);
           ' "$dsh_dir/package"
           test -f "$dsh_dir/package/THIRD_PARTY_NOTICES.md"
+          node scripts/test-dsh-host.mjs
+          CHROME_BIN="$(command -v google-chrome)" node scripts/test-dsh-canvas.mjs "$dsh_dir/package"
           rm -rf "$dsh_dir"
 
       - name: Run extension tests
@@ -124,7 +126,7 @@ jobs:
           python -m pip install "$TSQX_REQUIREMENT"
           apt_options=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
           sudo apt-get "${apt_options[@]}" update
-          sudo apt-get "${apt_options[@]}" install -y --no-install-recommends asymptote texlive-latex-base texlive-latex-recommended
+          sudo apt-get "${apt_options[@]}" install -y --no-install-recommends poppler-utils asymptote texlive-latex-base texlive-latex-recommended
 
       - name: Compile extension
         run: |
@@ -143,3 +145,10 @@ jobs:
         env:
           TSQX_TRANSPILER_BACKEND: typescript
         run: npm run smoke:templates
+
+      - name: Check DSH session PDF, SVG and transparent 900 DPI PNG
+        run: |
+          work="$(mktemp -d)"
+          npm run package:dsh -- "$work"
+          tar xzf "$work"/dsh-tsqx-compiler-*.tgz -C "$work"
+          bash scripts/test-dsh-export.sh "$work/package"

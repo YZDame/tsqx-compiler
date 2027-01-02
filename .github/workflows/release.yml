@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*.*.*'
+      - 'dsh-v*.*.*'
   workflow_dispatch:
     inputs:
       tag:
@@ -22,7 +23,43 @@ on:
         type: boolean
 
 jobs:
+  dsh:
+    if: github.event_name == 'push' && startsWith(github.ref_name, 'dsh-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build and check the DSH package only
+        run: |
+          version="$(node -p "require('./plugins/dsh-tsqx-compiler/package.json').version")"
+          test "$GITHUB_REF_NAME" = "dsh-v$version"
+          npm ci
+          npm run package:dsh
+          archive="dist/dsh-tsqx-compiler-$version.tgz"
+          tar xzf "$archive" -C "$RUNNER_TEMP"
+          node scripts/test-dsh-host.mjs
+          CHROME_BIN="$(command -v google-chrome)" node scripts/test-dsh-canvas.mjs "$RUNNER_TEMP/package"
+          sha256sum "$archive"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-packages
+          path: dist/dsh-tsqx-compiler-*.tgz
+          if-no-files-found: error
+      - uses: softprops/action-gh-release@v2
+        with:
+          make_latest: false
+          files: dist/dsh-tsqx-compiler-*.tgz
+          fail_on_unmatched_files: true
+          body: |
+            **DeepSeek Harness Web** — Open TSQX 画布 in the right sidebar to edit source, drag points and labels, undo changes and export SVG or PNG. TeX typesetting uses the session shell after review.
+            See the [plugin guide](https://github.com/YZDame/tsqx-compiler/tree/${{ github.ref_name }}/plugins/dsh-tsqx-compiler).
+
   publish:
+    if: "!startsWith(github.ref_name, 'dsh-v') && !startsWith(inputs.tag, 'dsh-v')"
     runs-on: ubuntu-latest
     outputs:
       npm_ready: ${{ steps.npm_artifacts.outcome == 'success' }}
@@ -112,8 +149,8 @@ jobs:
           npx vsce publish --packagePath "tsqx-compiler-${RELEASE_TAG}.vsix"
 
   npm:
-    if: needs.publish.outputs.npm_ready == 'true'
-    needs: publish
+    if: ${{ !cancelled() && (needs.dsh.result == 'success' || (needs.publish.result == 'success' && needs.publish.outputs.npm_ready == 'true')) }}
+    needs: [publish, dsh]
     runs-on: ubuntu-latest
     environment: npm
     permissions:

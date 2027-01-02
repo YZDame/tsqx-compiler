@@ -18,6 +18,18 @@ test('splitCommandLine preserves quoted and escaped arguments', () => {
     splitCommandLine('-p -s "200 wide" --label one\\ two'),
     ['-p', '-s', '200 wide', '--label', 'one two']
   );
+  assert.deepEqual(
+    splitCommandLine('-p C:\\temp\\figure.tsqx \\\\server\\share\\figure.tsqx'),
+    ['-p', 'C:\\temp\\figure.tsqx', '\\\\server\\share\\figure.tsqx']
+  );
+  assert.deepEqual(
+    splitCommandLine('-t "C:\\Program Files\\TSQX\\theme.py" --label "a\\"b"'),
+    ['-t', 'C:\\Program Files\\TSQX\\theme.py', '--label', 'a"b']
+  );
+  assert.deepEqual(
+    splitCommandLine(`--path "C:\\temp\\\\" --literal 'C:\\temp\\file'`),
+    ['--path', 'C:\\temp\\', '--literal', 'C:\\temp\\file']
+  );
   assert.deepEqual(normalizeExtraArgs(['-p', '-s', '200']), ['-p', '-s', '200']);
   assert.deepEqual(normalizeExtraArgs('-p -s 200'), ['-p', '-s', '200']);
   assert.throws(() => splitCommandLine('-p "unfinished'), /Unterminated quote/);

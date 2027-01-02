@@ -4,11 +4,10 @@ on:
   push:
     tags:
       - 'v*.*.*'
-      - 'dsh-v*.*.*'
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing version tag to publish (for example, v0.2.0)
+        description: Existing tag (vX.Y.Z or dsh-vX.Y.Z from main for DSH only)
         required: true
         type: string
       publishMarketplace:
@@ -24,7 +23,9 @@ on:
 
 jobs:
   dsh:
-    if: github.event_name == 'push' && startsWith(github.ref_name, 'dsh-v')
+    if: github.event_name == 'workflow_dispatch' && startsWith(inputs.tag, 'dsh-v')
+    env:
+      DSH_TAG: ${{ inputs.tag }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -36,7 +37,10 @@ jobs:
       - name: Build and check the DSH package only
         run: |
           version="$(node -p "require('./plugins/dsh-tsqx-compiler/package.json').version")"
-          test "$GITHUB_REF_NAME" = "dsh-v$version"
+          test "$GITHUB_REF" = refs/heads/main
+          test "$DSH_TAG" = "dsh-v$version"
+          git fetch origin "refs/tags/$DSH_TAG"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$GITHUB_SHA"
           npm ci
           npm run package:dsh
           archive="dist/dsh-tsqx-compiler-$version.tgz"
@@ -51,15 +55,16 @@ jobs:
           if-no-files-found: error
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag }}
           make_latest: false
           files: dist/dsh-tsqx-compiler-*.tgz
           fail_on_unmatched_files: true
           body: |
             **DeepSeek Harness Web** — Open TSQX 画布 in the right sidebar to edit source, drag points and labels, undo changes and export SVG or PNG. TeX typesetting uses the session shell after review.
-            See the [plugin guide](https://github.com/YZDame/tsqx-compiler/tree/${{ github.ref_name }}/plugins/dsh-tsqx-compiler).
+            See the [plugin guide](https://github.com/YZDame/tsqx-compiler/tree/${{ inputs.tag }}/plugins/dsh-tsqx-compiler).
 
   publish:
-    if: "!startsWith(github.ref_name, 'dsh-v') && !startsWith(inputs.tag, 'dsh-v')"
+    if: "!startsWith(inputs.tag, 'dsh-v')"
     runs-on: ubuntu-latest
     outputs:
       npm_ready: ${{ steps.npm_artifacts.outcome == 'success' }}
@@ -149,7 +154,7 @@ jobs:
           npx vsce publish --packagePath "tsqx-compiler-${RELEASE_TAG}.vsix"
 
   npm:
-    if: ${{ !cancelled() && (needs.dsh.result == 'success' || (needs.publish.result == 'success' && needs.publish.outputs.npm_ready == 'true')) }}
+    if: ${{ !cancelled() && ((needs.dsh.result == 'success' && inputs.publishNpm) || (needs.publish.result == 'success' && needs.publish.outputs.npm_ready == 'true')) }}
     needs: [publish, dsh]
     runs-on: ubuntu-latest
     environment: npm

@@ -131,6 +131,8 @@ try {
 	const select = id=>page.locator('[data-menu="'+id+'"]').evaluate(node=>node.click());
 	await select('copy:tsqx');
 	assert.equal(await page.evaluate(()=>window.copied),source+'# agent');
+	await select('copy:asy');
+	assert.match(await page.evaluate(()=>window.copied),/draw/);
 	await select('transparent');
 	await select('svg');
 	await page.waitForFunction(()=>saved.length===1);
@@ -145,5 +147,18 @@ try {
 		return [ctx.getImageData(0,0,1,1).data[3],new DataView(b.buffer).getUint32(new TextDecoder('latin1').decode(b).indexOf('pHYs')+4)];
 	});
 	assert.deepEqual(png,[0,35433]);
+	// A slow PNG must not trigger a download after switching documents.
+	await page.evaluate(()=>{
+		const original = HTMLCanvasElement.prototype.toBlob;
+		HTMLCanvasElement.prototype.toBlob = function(...args) {
+			window.finishPng = () => original.apply(this,args);
+		};
+	});
+	await select('png');
+	await page.waitForFunction(()=>window.finishPng);
+	await show('s1');
+	await page.evaluate(()=>finishPng());
+	await page.waitForTimeout(400);
+	assert.equal(await page.evaluate(()=>saved.length),2);
 	console.log('Canvas bundle passed');
 } finally { await browser.close(); }

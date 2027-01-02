@@ -32,7 +32,7 @@ export function canonicalizeAsyForCache(asySource: string): string {
 
     if (inString) {
       out.push(ch);
-      if (ch === '\\' && inString === "'" && i + 1 < len) {
+      if (ch === '\\' && i + 1 < len) {
         out.push(next);
         i += 2;
         continue;

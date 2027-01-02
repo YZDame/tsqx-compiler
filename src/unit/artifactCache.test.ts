@@ -37,6 +37,18 @@ test('canonicalizeAsyForCache ignores comments and blank lines while preserving 
   assert.notEqual(keyA, keyC);
 });
 
+test('canonicalizeAsyForCache preserves escaped quotes before comment markers', () => {
+  const first = 'label("a\\"//x", (0, 0));';
+  const second = 'label("a\\"//y", (0, 0));';
+
+  assert.equal(canonicalizeAsyForCache(first), first);
+  assert.equal(canonicalizeAsyForCache(`${first}\n// edited comment`), first);
+  assert.notEqual(
+    computeArtifactCacheKey({ asySource: first, theme: 'none', ldgeoHash: 'none', standalone: false }),
+    computeArtifactCacheKey({ asySource: second, theme: 'none', ldgeoHash: 'none', standalone: false })
+  );
+});
+
 test('ArtifactCache stores, materializes, reads SVGs, and evicts oldest entries under size cap', async () => {
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'tsqx-cache-test-'));
   try {

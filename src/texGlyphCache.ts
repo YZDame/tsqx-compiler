@@ -13,7 +13,7 @@ export interface TexGlyphExtractOptions {
   timeoutMs?: number;
 }
 
-const CACHE_FILE_NAME = 'tex-glyphs-v1.json';
+const CACHE_FILE_NAME = 'tex-glyphs-v2.json';
 const MAX_CACHED_GLYPHS = 2000;
 
 export function glyphCacheKey(texLabel: string, fontSizePt: number): string {
@@ -275,7 +275,6 @@ export function parseCairoGlyphSvg(svg: string, uniqueSeed: string): CachedTexGl
   const prefix = `tg_${crypto.createHash('sha1').update(uniqueSeed).digest('hex').slice(0, 10)}_`;
   const rewriteIds = (fragment: string) => fragment
     .replace(/\bid="([^"]+)"/g, `id="${prefix}$1"`)
-    .replace(/xlink:href="#([^"]+)"/g, `xlink:href="#${prefix}$1"`)
     .replace(/\bhref="#([^"]+)"/g, `href="#${prefix}$1"`)
     .replace(/url\(#([^)]+)\)/g, `url(#${prefix}$1)`)
     .replace(/fill="rgb\(0%,\s*0%,\s*0%\)"/g, 'fill="currentColor"');

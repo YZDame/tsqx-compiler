@@ -1,3 +1,4 @@
+import { canvasBackground, canvasShadow } from './canvas';
 import * as crypto from 'crypto';
 import * as path from 'path';
 import * as vscode from 'vscode';
@@ -63,9 +64,27 @@ interface WebviewMessage {
 }
 
 export class PreviewManager implements vscode.Disposable {
+  private readonly editing = new Set<string>();
+  private readonly pendingEditing = new Map<string, boolean>();
+
+  isEditing(file: string) { return this.editing.has(file); }
+
+  activeSource(): string | undefined {
+    return [...this.panels].find(([, panel]) => panel.active)?.[0];
+  }
+
+  preferEditing(sourcePath: string, enabled: boolean): void {
+    const panel = this.panels.get(sourcePath);
+    if (!panel) {
+      this.pendingEditing.set(sourcePath, enabled);
+      return;
+    }
+    void panel.webview.postMessage({ type: 'preferEditing', enabled });
+  }
+
   updateCanvasBackground(): void {
     for (const panel of this.panels.values()) {
-      void panel.webview.postMessage({ type: 'canvasBackground', value: canvasBackground() });
+      void panel.webview.postMessage({ type: 'canvasBackground', value: canvasBackground(), shadow: canvasShadow(), preferences: previewPreferences() });
     }
   }
 
@@ -112,7 +131,7 @@ export class PreviewManager implements vscode.Disposable {
   show(sourcePath: string, svgPath: string): void {
     const existing = this.panels.get(sourcePath);
     if (existing) {
-      existing.reveal(vscode.ViewColumn.Beside, true);
+      if (!existing.visible) { existing.reveal(vscode.ViewColumn.Beside, true); }
       this.postUpdate(existing, svgPath);
       return;
     }
@@ -136,7 +155,7 @@ export class PreviewManager implements vscode.Disposable {
   ): void {
     const existing = this.panels.get(sourcePath);
     if (existing) {
-      existing.reveal(vscode.ViewColumn.Beside, true);
+      if (!existing.visible) { existing.reveal(vscode.ViewColumn.Beside, true); }
       this.postInstant(existing, preview, documentVersion);
       return;
     }
@@ -181,6 +200,7 @@ export class PreviewManager implements vscode.Disposable {
   }
 
   close(sourcePath: string): void {
+    this.pendingEditing.delete(sourcePath);
     this.panels.get(sourcePath)?.dispose();
   }
 
@@ -189,6 +209,7 @@ export class PreviewManager implements vscode.Disposable {
       panel.dispose();
     }
     this.panels.clear();
+    this.pendingEditing.clear();
   }
 
   private createPanel(
@@ -196,6 +217,8 @@ export class PreviewManager implements vscode.Disposable {
     localResourceRoots: vscode.Uri[],
     initialSvgPath?: string
   ): vscode.WebviewPanel {
+    const initialPreferEditing = this.pendingEditing.get(sourcePath);
+    this.pendingEditing.delete(sourcePath);
     const panel = vscode.window.createWebviewPanel(
       'tsqxPreview',
       vscode.l10n.t('TSQX Preview: {0}', path.basename(sourcePath)),
@@ -208,17 +231,26 @@ export class PreviewManager implements vscode.Disposable {
     );
     const lang = getPreviewHtmlLang(vscode.env.language);
     const i18n = getPreviewStrings(vscode.env.language, key => vscode.l10n.t(key));
-    panel.webview.html = previewHtml(panel.webview, initialSvgPath, lang, i18n);
+    panel.webview.html = previewHtml(panel.webview, initialSvgPath, lang, i18n, initialPreferEditing);
     panel.onDidChangeViewState(({ webviewPanel }) => {
       if (webviewPanel.visible) {
-        void webviewPanel.webview.postMessage({ type: 'canvasBackground', value: canvasBackground() });
+        void webviewPanel.webview.postMessage({ type: 'canvasBackground', value: canvasBackground(), shadow: canvasShadow(), preferences: previewPreferences() });
       }
     });
     panel.onDidDispose(() => {
       this.panels.delete(sourcePath);
+      this.editing.delete(sourcePath);
+      this.pendingEditing.delete(sourcePath);
       this.closeHandler?.(sourcePath);
     });
     panel.webview.onDidReceiveMessage((message: WebviewMessage) => {
+      if (message?.type === 'editing' || message?.type === 'reading') {
+        if (message.type === 'editing') { this.editing.add(sourcePath); }
+        else { this.editing.delete(sourcePath); }
+        const state = message.type === 'editing' ? vscode.l10n.t('Editing') : vscode.l10n.t('Read-only');
+        panel.title = state + ' · ' + path.basename(sourcePath);
+        return;
+      }
       const documentVersion = typeof message?.documentVersion === 'number'
         && Number.isSafeInteger(message.documentVersion) && message.documentVersion >= 0
         ? message.documentVersion
@@ -334,16 +366,28 @@ export class PreviewManager implements vscode.Disposable {
   }
 }
 
-function canvasBackground(): string {
-  const value = vscode.workspace.getConfiguration('tsqx').get<string>('canvasBackground');
-  return value === 'black' || value === 'transparent' ? value : 'white';
+function previewPreferences() {
+  const config = vscode.workspace.getConfiguration('tsqx');
+  function value(key: string, fallback: number, min: number, max: number) {
+    const n = config.get<number>(key);
+    return typeof n === 'number' && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+  }
+  return {
+    padding: value('canvasPadding', 24, 0, 96),
+    zoom: value('previewZoom', 100, 10, 800) / 100,
+    step: 1 + value('zoomStep', 20, 1, 100) / 100,
+    sensitivity: value('wheelSensitivity', 100, 10, 400) / 100,
+    height: value('checksHeight', 28, 10, 70),
+    duration: value('feedbackDuration', 3500, 500, 15000),
+  };
 }
 
 function previewHtml(
   webview: vscode.Webview,
   svgPath: string | undefined,
   lang: string,
-  i18n: PreviewI18nStrings
+  i18n: PreviewI18nStrings,
+  initialPreferEditing?: boolean
 ): string {
   const nonce = crypto.randomBytes(16).toString('hex');
   const svgUri = svgPath ? webview.asWebviewUri(vscode.Uri.file(svgPath)).toString() : '';
@@ -355,7 +399,7 @@ function previewHtml(
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <style nonce="${nonce}">
     html, body { height: 100%; margin: 0; color: var(--vscode-foreground); background: var(--vscode-editor-background); }
-    body { display: grid; grid-template-rows: minmax(0,1fr) auto auto auto; font-family: var(--vscode-font-family); }
+    body { padding: 0; box-sizing: border-box; display: grid; grid-template-rows: minmax(0,1fr) auto auto auto; font-family: var(--vscode-font-family); }
     .badge { font-size: 11px; padding: 2px 7px; border-radius: 10px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
     .badge.ok { background: #1b6e35; color: #ffffff; }
     .badge.warn { background: #b45309; color: #ffffff; }
@@ -374,7 +418,13 @@ function previewHtml(
     .check-detail { font-family: var(--vscode-editor-font-family, monospace); opacity: .85; }
     .check-hint { opacity: .85; }
     .check-note { font-size: 10px; opacity: .75; margin-top: 2px; border-top: 1px dashed var(--vscode-panel-border); padding-top: 3px; }
-    #viewport { grid-row: 1; isolation: isolate; background: var(--paper); overflow: auto; padding: 24px; text-align: center; }
+    #viewport { grid-row: 1; background: var(--vscode-editor-background); overflow: auto; padding: 24px; text-align: center; }
+    #viewport:focus { outline: none; }
+    #viewport:focus-visible #paper { outline: 1px solid var(--vscode-focusBorder); }
+    body[data-shadow="on"] #paper, body[data-shadow="auto"]:not([data-paper="transparent"]) #paper {
+      box-shadow: 0 2px 5px rgba(0,0,0,.14), 0 6px 16px rgba(0,0,0,.16);
+    }
+    #paper { display: inline-block; vertical-align: top; width: 100%; line-height: 0; isolation: isolate; background: var(--paper); }
     #figure { display: ${svgUri ? 'inline-block' : 'none'}; width: 100%; max-width: none; height: auto; background: transparent; }
     #instantHost { display: none; margin: 0 auto; background: transparent; }
     body[data-paper="white"] { --paper: #fff; }
@@ -414,13 +464,15 @@ function previewHtml(
     #error { display: none; color: var(--vscode-errorForeground); padding: 8px; }
   </style>
 </head>
-<body data-paper="${canvasBackground()}">
+<body data-shadow="${canvasShadow()}" data-paper="${canvasBackground()}">
   <span id="dragBadge" class="badge" role="status"></span>
   <div id="checksBanner" role="region" aria-live="polite"></div>
   <div id="viewport" tabindex="0" aria-keyshortcuts="M C" aria-label="${escapeHtml(i18n.viewportAriaLabel)}">
     <div id="error"></div>
+    <div id="paper">
     <div id="instantHost"></div>
     <img id="figure" src="${svgUri}" alt="${escapeHtml(i18n.figureAlt)}">
+    </div>
   </div>
   <div id="inspector" role="region" aria-live="polite"></div>
   <script nonce="${nonce}">
@@ -515,6 +567,13 @@ function previewHtml(
     const viewport = document.getElementById('viewport');
     let image = document.getElementById('figure');
     let exactRequest = 0;
+    let readOnly = ${initialPreferEditing === false};
+    let exactValid = true;
+    function updateMode(editing) {
+      instantHost.inert = !editing;
+      vscode.postMessage({ type: editing ? 'editing' : 'reading' });
+    }
+    let preferEditing = ${initialPreferEditing === true};
     let isShowingExact = false;
     let hasInstantSvg = false;
     let currentDocVersion = undefined;
@@ -533,7 +592,13 @@ function previewHtml(
     const inspectorEl = document.getElementById('inspector');
     const error = document.getElementById('error');
     const saved = vscode.getState() || {};
-    let zoom = saved.zoom || 1;
+    let preferences = ${JSON.stringify(previewPreferences())};
+    function applyPreferences() {
+      viewport.style.padding = preferences.padding + 'px';
+      checksBanner.style.maxHeight = preferences.height + 'vh';
+    }
+    applyPreferences();
+    let zoom = saved.zoom || preferences.zoom;
     let pendingScroll = { left: saved.left || 0, top: saved.top || 0 };
 
     function kindLabel(kind) {
@@ -878,8 +943,8 @@ function previewHtml(
     }
     function applyZoom() {
       const w = (zoom * 100) + '%';
-      image.style.width = w;
-      instantHost.style.width = w;
+      document.getElementById('paper').style.width = w;
+      instantHost.style.width = '100%';
       persist();
     }
     function setZoom(next, x, y) {
@@ -896,6 +961,7 @@ function previewHtml(
       }
     }
     function showExact() {
+      if (preferEditing && hasInstantSvg) { return; }
       cancelActiveDrag();
       hideInspector();
       setEditBadge('', false, 0);
@@ -903,6 +969,7 @@ function previewHtml(
       instantHost.style.display = 'none';
       image.style.display = 'inline-block';
       isShowingExact = true;
+      updateMode(false);
       applyZoom();
       requestAnimationFrame(() => {
         viewport.scrollLeft = pendingScroll.left;
@@ -916,6 +983,7 @@ function previewHtml(
       instantHost.style.display = 'inline-block';
       setEditBadge('', false, 0);
       isShowingExact = false;
+      updateMode(!readOnly);
       applySelectionHighlight();
       applyZoom();
       requestAnimationFrame(() => {
@@ -923,14 +991,17 @@ function previewHtml(
         viewport.scrollTop = pendingScroll.top;
       });
     }
+    function chooseMode(edit) {
+      if (edit && !hasInstantSvg) { return; }
+      pendingScroll = { left: viewport.scrollLeft, top: viewport.scrollTop };
+      preferEditing = edit;
+      readOnly = !edit;
+      if (!edit) { cancelActiveDrag(); hideInspector(); }
+      if (!edit && exactValid && image.naturalWidth > 0) { showExact(); }
+      else if (hasInstantSvg) { showInstantView(); }
+    }
     function togglePreviewMode() {
-      if (isShowingExact && hasInstantSvg) {
-        pendingScroll = { left: viewport.scrollLeft, top: viewport.scrollTop };
-        showInstantView();
-      } else if (!isShowingExact && image.naturalWidth > 0) {
-        pendingScroll = { left: viewport.scrollLeft, top: viewport.scrollTop };
-        showExact();
-      }
+      chooseMode(isShowingExact || readOnly);
     }
     viewport.addEventListener('wheel', event => {
       // Chromium reports trackpad pinch as Ctrl+wheel. Leave ordinary scrolling native.
@@ -938,7 +1009,7 @@ function previewHtml(
       event.preventDefault();
       viewport.focus({ preventScroll: true });
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
-      setZoom(zoom * Math.exp(-event.deltaY * unit * 0.002), event.clientX, event.clientY);
+      setZoom(zoom * Math.exp(-event.deltaY * unit * 0.002 * preferences.sensitivity), event.clientX, event.clientY);
     }, { passive: false });
     viewport.addEventListener('keydown', event => {
       if (event.ctrlKey || event.metaKey || event.altKey) { return; }
@@ -954,6 +1025,7 @@ function previewHtml(
         event.preventDefault();
         return;
       }
+      if (readOnly) { return; }
       if ((event.key === 'Backspace' || event.key === 'Delete') && !dragState && !isShowingExact) {
         if (selectedKind === 'label' && selectedTargetId && selectedEditable && selectedDirToken) {
           vscode.postMessage({
@@ -973,7 +1045,7 @@ function previewHtml(
         viewport.scrollTo(0, 0);
         applyZoom();
       } else if (event.key === '+' || event.key === '=' || event.key === '-') {
-        setZoom(event.key === '-' ? zoom / 1.2 : zoom * 1.2,
+        setZoom(event.key === '-' ? zoom / preferences.step : zoom * preferences.step,
           rect.left + rect.width / 2, rect.top + rect.height / 2);
       } else {
         return;
@@ -1428,8 +1500,12 @@ function previewHtml(
     }
 
     window.addEventListener('message', event => {
-      if (event.data.type === 'canvasBackground') {
+      if (event.data.type === 'preferEditing') {
+        chooseMode(event.data.enabled);
+      } else if (event.data.type === 'canvasBackground') {
+        if (event.data.preferences) { preferences = event.data.preferences; applyPreferences(); }
         document.body.dataset.paper = event.data.value;
+        document.body.dataset.shadow = event.data.shadow || 'auto';
         syncPaper();
       } else if (event.data.type === 'update') {
         pendingScroll = { left: viewport.scrollLeft, top: viewport.scrollTop };
@@ -1441,16 +1517,19 @@ function previewHtml(
           if (request !== exactRequest) { return; }
           image.replaceWith(nextImage);
           image = nextImage;
-          showExact();
+          exactValid = true;
+          if (preferEditing && hasInstantSvg) { image.style.display = 'none'; }
+          else { showExact(); }
         }, { once: true });
         nextImage.src = event.data.uri;
       } else if (event.data.type === 'invalidateExact') {
         exactRequest += 1;
+        exactValid = false;
         if (isShowingExact) {
           isShowingExact = false;
         }
       } else if (event.data.type === 'editStatus') {
-        setEditBadge(event.data.message, Boolean(event.data.isError), 3500);
+        setEditBadge(event.data.message, Boolean(event.data.isError), preferences.duration);
       } else if (event.data.type === 'inspector') {
         renderInspector(event.data.object || null, event.data.catalog || []);
       } else if (event.data.type === 'dragPreview') {
@@ -1518,6 +1597,7 @@ function previewHtml(
         } else {
           cancelActiveDrag();
           hasInstantSvg = false;
+          updateMode(false);
           instantHost.style.display = 'none';
           isShowingExact = false;
           setEditBadge(image.naturalWidth ? i18n.previousCompiledPreview : i18n.waitingForCompilation, false, 0);

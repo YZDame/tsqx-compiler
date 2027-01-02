@@ -4,6 +4,22 @@ All notable changes to the TSQX Compiler extension will be documented in this fi
 
 ## [Unreleased]
 
+## [0.10.4]
+
+- Export PNG at 900 DPI by default, with sidebar presets and custom values up to 1200 DPI.
+- Open all extension settings from the sidebar and tune preview geometry, timing and parallel compilation.
+
+## [0.10.3]
+
+- Restore cached TeX labels, align canvas margins and add optional paper shadows.
+- Add native preview mode, source copy and export menus. Default to transparent paper.
+
+## [0.10.2]
+
+- Add Edit Figure and Save a Copy to the sidebar. Keep interactive mode active through background compilation.
+- Limit preview backgrounds to the figure and remember the selection in extension storage if VS Code cannot write the setting.
+- Show localized theme names and brief usage suggestions without internal numbering.
+
 ## [0.10.1] - 2026-12-31
 
 - Remove the preview toolbar. Focus the canvas and press `M` to switch renderers or `C` to show check details below the figure.

@@ -1,3 +1,4 @@
+import { canvasBackground, saveCanvas, clearCanvasFallback } from '../canvas';
 import * as assert from 'assert';
 import * as vscode from 'vscode';
 import { createDiagnosticEntries } from '../diagnostics';
@@ -36,11 +37,31 @@ suite('Extension Test Suite', () => {
 		assert.ok(commands.includes('tsqx.setLanguage'));
 	});
 
+	test('switches canvas when registered, missing or rejected', async () => {
+		await vscode.extensions.getExtension('LYDT.tsqx-compiler')!.activate();
+		const config = vscode.workspace.getConfiguration('tsqx');
+		const previous = config.inspect('canvasBackground')?.globalValue;
+		try {
+			await saveCanvas('black');
+			assert.strictEqual(vscode.workspace.getConfiguration('tsqx').get('canvasBackground'), 'black');
+			await saveCanvas('transparent', { inspect: () => undefined } as unknown as vscode.WorkspaceConfiguration);
+			assert.strictEqual(canvasBackground(), 'transparent');
+			await saveCanvas('white', {
+				inspect: () => ({}),
+				update: async () => { throw new Error('unregistered'); },
+			} as unknown as vscode.WorkspaceConfiguration);
+			assert.strictEqual(canvasBackground(), 'white');
+		} finally {
+			await clearCanvasFallback();
+			await config.update('canvasBackground', previous, vscode.ConfigurationTarget.Global);
+		}
+	});
+
 	test('exposes default configuration values', () => {
 		const config = vscode.workspace.getConfiguration('tsqx');
 
 		assert.strictEqual(config.get('autoCompileOnSave'), true);
-		assert.strictEqual(config.get('canvasBackground'), 'white');
+		assert.strictEqual(config.get('canvasBackground'), 'transparent');
 		assert.strictEqual(config.get('autoCompileDelay'), 0);
 		assert.strictEqual(config.get('compilationTimeout'), 30);
 		assert.strictEqual(config.get('transpilerBackend'), 'typescript');
@@ -49,7 +70,7 @@ suite('Extension Test Suite', () => {
 		assert.deepStrictEqual(config.get('extraTsqxArgs'), ['-p']);
 		assert.strictEqual(config.get('outputDirectory'), '');
 		assert.strictEqual(config.get('pdfConverterPath'), 'pdftocairo');
-		assert.strictEqual(config.get('pngDpi'), 144);
+		assert.strictEqual(config.get('pngDpi'), 900);
 		assert.strictEqual(config.get('themeScriptPath'), '');
 		assert.strictEqual(config.get('pythonPath'), '');
 	});
@@ -63,8 +84,13 @@ suite('Extension Test Suite', () => {
 		for (const [view, expected] of [
 			['tsqx-commands', 'tsqx.compile'],
 			['tsqx-preview-export', 'tsqx.preview'],
+			['tsqx-preview-export', 'tsqx.editFigure'],
+			['tsqx-preview-export', 'tsqx.saveVersion'],
 			['tsqx-tools', 'tsqx.showOutput'],
 			['tsqx-tools', 'tsqx.canvasBackground'],
+			['tsqx-tools', 'tsqx.canvasShadow'],
+			['tsqx-tools', 'tsqx.choosePngDpi'],
+			['tsqx-tools', 'tsqx.allSettings'],
 		] as const) {
 			const provider = new TsqxSidebarProvider(view);
 			try {
@@ -271,6 +297,29 @@ suite('Extension Test Suite', () => {
 			await fs.promises.rm(directory, { recursive: true, force: true });
 		}
 	});
+
+	test('keeps a read-only preference set before the preview panel exists', () => {
+		const manager = new PreviewManager();
+		const sourcePath = path.join(os.tmpdir(), `tsqx-preview-mode-${process.pid}.tsqx`);
+		try {
+			manager.preferEditing(sourcePath, false);
+			manager.showInstant(sourcePath, {
+				supported: true,
+				svg: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>',
+				checks: [],
+				points: {},
+				theme: 'none',
+				elapsedMs: 0,
+			}, undefined, 1);
+			const panel = manager['panels'].get(sourcePath);
+			assert.ok(panel);
+			assert.match(panel.webview.html, /let readOnly = true;/);
+			assert.match(panel.webview.html, /let preferEditing = false;/);
+		} finally {
+			manager.dispose();
+		}
+	});
+
 	test('keeps a newer editor revision visible when background compilation finishes', async function () {
 		if (process.platform === 'win32') { this.skip(); }
 		this.timeout(15_000);
@@ -379,7 +428,9 @@ fs.writeFileSync(${JSON.stringify(converted)}, '');
 			assert.doesNotMatch(panel.webview.html, /<button|zoomIn|zoomOut|getElementById\('(?:actual|fit)'\)/);
 			assert.match(panel.webview.html, /id="viewport" tabindex="0"/);
 			assert.doesNotMatch(panel.webview.html, /id="(?:toolbar|modeBadge|checksBadge)"/);
-			assert.match(panel.webview.html, /data-paper="white"/);
+			assert.match(panel.webview.html, /#paper \{[^}]*background: var\(--paper\)/);
+			assert.doesNotMatch(panel.webview.html, /#viewport \{[^}]*background: var\(--paper\)/);
+			assert.match(panel.webview.html, /data-paper="transparent"/);
 			assert.match(panel.webview.html, /aria-keyshortcuts="M C"/);
 			assert.match(panel.webview.html, /event.data.type === 'canvasBackground'/);
 			assert.match(panel.webview.html, /id="dragBadge"/);

@@ -98,7 +98,7 @@ Compile [TSQX](https://github.com/vEnhance/tsqx) geometry files to high-quality 
   "tsqx.tsqxPath": "tsqx",             // path to tsqx executable (when using Python backend)
   "tsqx.asyPath": "asy",               // path to Asymptote executable
   "tsqx.pdfConverterPath": "pdftocairo", // Poppler converter used by Asymptote preview/export and TeX glyph cache
-  "tsqx.pngDpi": 144,                  // PNG export resolution (72–600 DPI)
+  "tsqx.pngDpi": 900,                  // PNG export resolution (72–1200 DPI)
   "tsqx.outputDirectory": "",          // empty: beside source; e.g. ".tsqx-build"
   "tsqx.extraTsqxArgs": ["-p"],        // extra CLI args; each argument is a separate array item
   "tsqx.theme": "auto",                // semantic theme: auto / latte / tol-muted / okabe-ito / okabe-ito-v1 / matlab / colormath / classic / print / flexoki / slides / evan / none
@@ -160,7 +160,12 @@ If compilation fails while a live preview is open, the extension keeps the last 
 
 ## Preview, Caching, and Export
 
-Use **Tools & Settings → Canvas Background** to select white (default), black, or transparent (follows the VS Code editor). The setting `tsqx.canvasBackground` only affects previews. Dark canvases adjust ink for contrast. Exported colors and files are unchanged. With the canvas focused, press `M` to switch between available instant and compiled previews, or `C` to toggle check details below the figure.
+**Tools & Settings → PNG Resolution** defaults to 900 DPI. Choose 300 for smaller files or 1200 for fine linework. **All Settings** opens the complete extension preferences, including preview padding, zoom, keyboard and wheel sensitivity, refresh timing, and workspace concurrency.
+
+Under **Preview & Export**, choose **Preview Mode → Editing** to drag free points or labels. **Save a Copy…** writes current source edits to a new .tsqx file and keeps the original editor open. Choose **Live Preview** to resume compiled previews.
+The preview title bar offers a mode picker, source copy (TSQX or standalone ASY), and export (SVG, PNG, PDF, ASY or TSQX). Existing projects can still use `okabe-ito-v1`.
+
+Use **Tools & Settings → Canvas Background** to select white, black, or transparent (default). Automatic shadows apply only to white and black. Transparent paper follows the VS Code editor. If VS Code cannot save the setting, the extension remembers your choice across sessions. Changing the setting in VS Code clears this fallback. The background covers only the figure. The setting `tsqx.canvasBackground` only affects previews. Dark canvases adjust ink for contrast. Exported colors and files are unchanged. With the canvas focused, press `M` to switch between available instant and compiled previews, or `C` to toggle check details below the figure.
 
 Pan by scrolling in the preview. Pinch or use Ctrl/Cmd + wheel to zoom around the pointer. With the preview focused, press `+` or `-` to zoom and `0` to fit the width.
 

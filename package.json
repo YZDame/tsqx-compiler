@@ -2,7 +2,7 @@
   "name": "tsqx-compiler",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "0.10.1",
+  "version": "0.10.4",
   "publisher": "LYDT",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -135,6 +135,18 @@
         "category": "TSQX"
       },
       {
+        "command": "tsqx.editFigure",
+        "title": "%command.editFigure.title%",
+        "icon": "$(edit)",
+        "category": "TSQX"
+      },
+      {
+        "command": "tsqx.saveVersion",
+        "title": "%command.saveVersion.title%",
+        "icon": "$(save-as)",
+        "category": "TSQX"
+      },
+      {
         "command": "tsqx.openPdf",
         "title": "%command.openPdf.title%",
         "icon": "$(file-pdf)",
@@ -227,6 +239,36 @@
         "title": "%command.insertSnippet.title%",
         "icon": "$(symbol-snippet)",
         "category": "TSQX"
+      },
+      {
+        "command": "tsqx.copyPreview",
+        "title": "%command.copyPreview.title%",
+        "category": "TSQX",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "tsqx.exportPreview",
+        "title": "%command.exportPreview.title%",
+        "category": "TSQX",
+        "icon": "$(export)"
+      },
+      {
+        "command": "tsqx.canvasShadow",
+        "title": "%command.canvasShadow.title%",
+        "category": "TSQX",
+        "icon": "$(layers)"
+      },
+      {
+        "command": "tsqx.choosePngDpi",
+        "title": "%command.choosePngDpi.title%",
+        "category": "TSQX",
+        "icon": "$(screen-full)"
+      },
+      {
+        "command": "tsqx.allSettings",
+        "title": "%command.allSettings.title%",
+        "category": "TSQX",
+        "icon": "$(settings-gear)"
       }
     ],
     "menus": {
@@ -240,6 +282,21 @@
           "command": "tsqx.openGeneratedAsy",
           "when": "resourceLangId == tsqx",
           "group": "navigation@1"
+        },
+        {
+          "command": "tsqx.editFigure",
+          "when": "activeWebviewPanelId == tsqxPreview",
+          "group": "navigation@1"
+        },
+        {
+          "command": "tsqx.copyPreview",
+          "when": "activeWebviewPanelId == tsqxPreview",
+          "group": "navigation@2"
+        },
+        {
+          "command": "tsqx.exportPreview",
+          "when": "activeWebviewPanelId == tsqxPreview",
+          "group": "navigation@3"
         }
       ],
       "view/title": [
@@ -423,10 +480,11 @@
           "description": "%config.pdfConverterPath.description%"
         },
         "tsqx.pngDpi": {
-          "type": "number",
-          "default": 144,
+          "type": "integer",
+          "default": 900,
           "minimum": 72,
-          "maximum": 600,
+          "maximum": 1200,
+          "scope": "window",
           "description": "%config.pngDpi.description%"
         },
         "tsqx.outputDirectory": {
@@ -449,8 +507,12 @@
         },
         "tsqx.canvasBackground": {
           "type": "string",
-          "enum": ["white", "black", "transparent"],
-          "default": "white",
+          "enum": [
+            "white",
+            "black",
+            "transparent"
+          ],
+          "default": "transparent",
           "scope": "window",
           "description": "%config.canvasBackground.description%"
         },
@@ -533,6 +595,89 @@
           "type": "boolean",
           "default": true,
           "description": "%config.instantLivePreview.description%"
+        },
+        "tsqx.canvasShadow": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "on",
+            "off"
+          ],
+          "default": "auto",
+          "scope": "window",
+          "description": "%config.canvasShadow.description%"
+        },
+        "tsqx.canvasPadding": {
+          "type": "integer",
+          "default": 24,
+          "minimum": 0,
+          "maximum": 96,
+          "scope": "window",
+          "description": "%config.canvasPadding.description%"
+        },
+        "tsqx.previewZoom": {
+          "type": "integer",
+          "default": 100,
+          "minimum": 10,
+          "maximum": 800,
+          "scope": "window",
+          "description": "%config.previewZoom.description%"
+        },
+        "tsqx.zoomStep": {
+          "type": "integer",
+          "default": 20,
+          "minimum": 1,
+          "maximum": 100,
+          "scope": "window",
+          "description": "%config.zoomStep.description%"
+        },
+        "tsqx.wheelSensitivity": {
+          "type": "integer",
+          "default": 100,
+          "minimum": 10,
+          "maximum": 400,
+          "scope": "window",
+          "description": "%config.wheelSensitivity.description%"
+        },
+        "tsqx.previewDelay": {
+          "type": "integer",
+          "default": 16,
+          "minimum": 0,
+          "maximum": 2000,
+          "scope": "window",
+          "description": "%config.previewDelay.description%"
+        },
+        "tsqx.lintDelay": {
+          "type": "integer",
+          "default": 120,
+          "minimum": 0,
+          "maximum": 3000,
+          "scope": "window",
+          "description": "%config.lintDelay.description%"
+        },
+        "tsqx.compileConcurrency": {
+          "type": "integer",
+          "default": 4,
+          "minimum": 1,
+          "maximum": 16,
+          "scope": "window",
+          "description": "%config.compileConcurrency.description%"
+        },
+        "tsqx.checksHeight": {
+          "type": "integer",
+          "default": 28,
+          "minimum": 10,
+          "maximum": 70,
+          "scope": "window",
+          "description": "%config.checksHeight.description%"
+        },
+        "tsqx.feedbackDuration": {
+          "type": "integer",
+          "default": 3500,
+          "minimum": 500,
+          "maximum": 15000,
+          "scope": "window",
+          "description": "%config.feedbackDuration.description%"
         }
       }
     }

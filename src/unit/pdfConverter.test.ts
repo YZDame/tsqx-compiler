@@ -16,7 +16,7 @@ if (args[0] === '-svg') {
   fs.writeFileSync(args[2], '<svg>converted</svg>');
 } else if (args[0] === '-png') {
   const outputBase = args[args.length - 1];
-  fs.writeFileSync(outputBase + '.png', 'PNG converted');
+  fs.writeFileSync(outputBase + '.png', args[args.indexOf('-r') + 1]);
 } else {
   process.exit(4);
 }
@@ -31,7 +31,9 @@ if (args[0] === '-svg') {
     await convertPdf(pdfPath, pngPath, 'png', { command: converter, timeoutMs: 10_000, pngDpi: 200 });
 
     assert.equal(await fs.promises.readFile(svgPath, 'utf8'), '<svg>converted</svg>');
-    assert.equal(await fs.promises.readFile(pngPath, 'utf8'), 'PNG converted');
+    assert.equal(await fs.promises.readFile(pngPath, 'utf8'), '200');
+    await convertPdf(pdfPath, pngPath, 'png', { command: converter, timeoutMs: 10_000 });
+    assert.equal(await fs.promises.readFile(pngPath, 'utf8'), '900');
     await fs.promises.writeFile(svgPath, '<svg>latest</svg>');
     await convertPdf(pdfPath, svgPath, 'svg', {
       command: converter,

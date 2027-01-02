@@ -10,6 +10,10 @@ on:
         description: Existing tag (vX.Y.Z or dsh-vX.Y.Z from main for DSH only)
         required: true
         type: string
+      dshDigest:
+        description: Retry npm only from a published DSH tarball with this SHA-256
+        required: false
+        type: string
       publishMarketplace:
         description: Also publish to the VS Code Marketplace
         required: false
@@ -26,6 +30,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && startsWith(inputs.tag, 'dsh-v')
     env:
       DSH_TAG: ${{ inputs.tag }}
+      DSH_DIGEST: ${{ inputs.dshDigest }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -40,10 +45,18 @@ jobs:
           test "$GITHUB_REF" = refs/heads/main
           test "$DSH_TAG" = "dsh-v$version"
           git fetch origin "refs/tags/$DSH_TAG"
-          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$GITHUB_SHA"
+          archive="./dist/dsh-tsqx-compiler-$version.tgz"
           npm ci
-          npm run package:dsh
-          archive="dist/dsh-tsqx-compiler-$version.tgz"
+          if [ -n "$DSH_DIGEST" ]; then
+            [[ "$DSH_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+            mkdir -p dist
+            curl --fail --location --output "$archive" "https://github.com/$GITHUB_REPOSITORY/releases/download/$DSH_TAG/$(basename "$archive")"
+            echo "$DSH_DIGEST  $archive" | sha256sum -c -
+            tar xOzf "$archive" package/package.json | jq -e --arg v "$version" '.name == "dsh-tsqx-compiler" and .version == $v'
+          else
+            test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$GITHUB_SHA"
+            npm run package:dsh
+          fi
           tar xzf "$archive" -C "$RUNNER_TEMP"
           node scripts/test-dsh-host.mjs
           CHROME_BIN="$(command -v google-chrome)" node scripts/test-dsh-canvas.mjs "$RUNNER_TEMP/package"
@@ -54,6 +67,7 @@ jobs:
           path: dist/dsh-tsqx-compiler-*.tgz
           if-no-files-found: error
       - uses: softprops/action-gh-release@v2
+        if: ${{ !inputs.dshDigest }}
         with:
           tag_name: ${{ inputs.tag }}
           make_latest: false
@@ -173,7 +187,7 @@ jobs:
           path: dist
       - name: Publish package versions that are not already on npm
         run: |
-          for archive in dist/*.tgz; do
+          for archive in ./dist/*.tgz; do
             manifest="$(tar -xOzf "$archive" package/package.json)"
             name="$(jq -er '.name' <<< "$manifest")"
             version="$(jq -er '.version' <<< "$manifest")"
